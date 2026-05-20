@@ -1,0 +1,156 @@
+# Prydwen - SST Physical Channel Library
+
+Prydwen is the physical channel library for SST-based NoC simulations. It provides the
+pluggable transport layer used by [Mordred](../mordred) routers and NICs, allowing the
+physical link implementation to be swapped without modifying routing or flow-control logic.
+
+Prydwen registers **two SST element libraries**:
+
+| Library  | Description                                                      |
+|----------|------------------------------------------------------------------|
+| `prydwen` | Abstract API (`PhysChannelAPI`) and generic raw-link implementation (`genericPhysChannel`) |
+| `ucie`    | UCIe adapter-layer implementation with FLIT serialization and credit-based flow control |
+
+---
+
+## Requirements
+
+- CMake >= 3.19
+- SST >= 15.0
+- C++17 compiler
+- `sst` and `sst-config` must be on `PATH`
+
+---
+
+## Building
+
+```bash
+mkdir build && cd build
+cmake ..
+make -j
+make install
+make test
+```
+
+Prydwen **must be built and registered before Mordred** — Mordred's build system
+references `prydwen/src/` for the `PhysChannelAPI.h` header.
+
+---
+
+## Repository Layout
+
+```
+src/             Top-level: PhysChannelAPI + GenericPhysChannel (prydwen library)
+src/ucie/        UCIe specialization (ucie library)
+tests/           SST Python test scripts for the UCIe components
+scripts/         SST version-detection helper scripts
+```
+
+---
+
+## Components
+
+### `PhysChannelAPI` (abstract)
+
+Abstract base class (`SST::Mordred::PhysChannelAPI`) for physical channel subcomponents.
+Defined in `src/PhysChannelAPI.h`. Subcomponent slot API:
+
+```cpp
+SST_ELI_REGISTER_SUBCOMPONENT_API(SST::Mordred::PhysChannelAPI, int /*num_vns*/)
+```
+
+Implementations provide: `send()`, `recv()`, `sendUntimedData()`, `recvUntimedData()`,
+`spaceToSend()`, `requestToReceive()`, `setNotifyOnReceive()`, `isNetworkInitialized()`,
+`getLinkBW()`.
+
+---
+
+### `prydwen.genericPhysChannel`
+
+A minimal `PhysChannelAPI` implementation. Wraps any `SST::Event*` in a thin
+`PhysChannelLinkEvent` envelope (carrying the VN tag) and forwards it over a raw
+`SST::Link`. Both ends of a link must use a compatible channel implementation.
+
+**Parameters**
+
+| Parameter   | Description                                             | Default  |
+|-------------|---------------------------------------------------------|----------|
+| `port_name` | Name of the SST link to configure (e.g. `"port0"`)     | `"port"` |
+| `verbose`   | Verbosity level                                         | `0`      |
+
+---
+
+### `ucie.UCIePhysChannel`
+
+A multi-stack UCIe adapter-layer `PhysChannelAPI` implementation. Applies the full UCIe
+wire protocol — FLIT serialization, credit-based flow control, and the Init/Agree
+handshake — to raw `SST::Event*` objects. Acts as a drop-in replacement for
+`prydwen.genericPhysChannel` in Mordred simulations.
+
+**Key parameters**
+
+| Parameter            | Description                                             | Default      |
+|----------------------|---------------------------------------------------------|--------------|
+| `endpoint_id`        | Numeric ID for this die endpoint                        | `0`          |
+| `link_latency`       | Die-to-die propagation + adapter latency                | `"2ns"`      |
+| `port_name`          | SST link port name (`"port"` when inside mordredNicPC)  | `"ucie_link"`|
+| `num_stacks`         | Number of UCIe protocol stacks (1 or 2)                 | `1`          |
+| `flit_format`        | UCIe FLIT format 1–6                                    | `5`          |
+| `multi_protocol_mode`| Stack mux mode when `num_stacks=2`: `"static"` or `"enhanced"` | `"enhanced"` |
+| `verbose`            | Verbosity level                                         | `5`          |
+
+---
+
+### `ucie.ucieMultiInterface`
+
+An `SST::Interfaces::SimpleNetwork` subcomponent that carries multiple virtual networks
+over a UCIe link using FLIT multiplexing. For multi-endpoint topologies.
+
+---
+
+### `ucie.ucieMultiEndpoint`
+
+A test component that drives traffic across multiple VNs through `ucieMultiInterface`.
+Useful for verifying credit flow and BW-limit behavior.
+
+---
+
+## Tests
+
+Tests live in `tests/` and are run via `make test` from the build directory. All tests
+require both the `prydwen` and `ucie` libraries to be registered in SST, plus the
+`mordred` library for physch tests that use Mordred routers.
+
+| Test script                          | Description                                              |
+|--------------------------------------|----------------------------------------------------------|
+| `test_ucie_static.py`                | Static NOP-insertion mode                                |
+| `test_ucie_multistack.py`            | 2-stack point-to-point via `ucieMultiEndpoint`           |
+| `test_ucie_enhanced_bw_limit_01.py`  | Asymmetric BW limit: stack 1 limited                     |
+| `test_ucie_enhanced_bw_limit_10.py`  | Asymmetric BW limit: stack 0 limited                     |
+| `test_ucie_merlin_nic.py`            | Single-stack with `merlin.test_nic`                      |
+| `test_ucie_physch_basic.py`          | 2-router Mordred mesh with `UCIePhysChannel` links       |
+| `test_ucie_physch_3x3.py`            | 3×3 Mordred mesh, 18 endpoints, `UCIePhysChannel`        |
+
+---
+
+## Relationship to Mordred
+
+`PhysChannelAPI` and `GenericPhysChannel` originated in the Mordred repo and were
+moved here to separate the physical transport layer from the NoC logic. Mordred's
+`MordredNicPC` and `RtrPortControlPC` components still use `PhysChannelAPI` but now
+find the header via Mordred's `PRYDWEN_SRC_DIR` CMake variable (see
+`mordred/src/CMakeLists.txt`).
+
+When writing Mordred simulation scripts, use `prydwen.genericPhysChannel` (not
+`mordred.genericPhysChannel`, which no longer exists) for the raw-link transport.
+
+---
+
+## Acknowledgments
+
+This work was supported by the U.S. Department of Energy, Office of Science, Advanced
+Scientific Computing Research program under project 84245 — Democratization of
+Co-design for Energy-Efficient Heterogeneous Computing (DeCoDe) at Pacific Northwest
+National Laboratory (PNNL). PNNL is a multi-program national laboratory operated for
+the U.S. Department of Energy (DOE) by Battelle Memorial Institute under Contract No.
+DE-AC05-76RL01830.
