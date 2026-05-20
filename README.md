@@ -4,12 +4,15 @@ Prydwen is the physical channel library for SST-based NoC simulations. It provid
 pluggable transport layer used by [Mordred](../mordred) routers and NICs, allowing the
 physical link implementation to be swapped without modifying routing or flow-control logic.
 
-Prydwen registers **two SST element libraries**:
+Prydwen registers a **single SST element library** (`prydwen`) containing all components.
+UCIe-specific components follow the naming convention `prydwen.ucie<Thing>`:
 
-| Library  | Description                                                      |
-|----------|------------------------------------------------------------------|
-| `prydwen` | Abstract API (`PhysChannelAPI`) and generic raw-link implementation (`genericPhysChannel`) |
-| `ucie`    | UCIe adapter-layer implementation with FLIT serialization and credit-based flow control |
+| SST name                      | Description                                                   |
+|-------------------------------|---------------------------------------------------------------|
+| `prydwen.genericPhysChannel`  | Generic raw-link `PhysChannelAPI` implementation              |
+| `prydwen.uciePhysChannel`     | UCIe adapter-layer `PhysChannelAPI` with FLIT + flow control  |
+| `prydwen.ucieMultiInterface`  | UCIe `SimpleNetwork` subcomponent for multi-endpoint topologies |
+| `prydwen.ucieMultiEndpoint`   | Test endpoint component for `ucieMultiInterface`              |
 
 ---
 
@@ -40,8 +43,8 @@ references `prydwen/src/` for the `PhysChannelAPI.h` header.
 ## Repository Layout
 
 ```
-src/             Top-level: PhysChannelAPI + GenericPhysChannel (prydwen library)
-src/ucie/        UCIe specialization (ucie library)
+src/             PhysChannelAPI + GenericPhysChannel
+src/ucie/        UCIe specialization (compiled into the same prydwen library)
 tests/           SST Python test scripts for the UCIe components
 scripts/         SST version-detection helper scripts
 ```
@@ -80,7 +83,7 @@ A minimal `PhysChannelAPI` implementation. Wraps any `SST::Event*` in a thin
 
 ---
 
-### `ucie.UCIePhysChannel`
+### `prydwen.uciePhysChannel`
 
 A multi-stack UCIe adapter-layer `PhysChannelAPI` implementation. Applies the full UCIe
 wire protocol — FLIT serialization, credit-based flow control, and the Init/Agree
@@ -101,14 +104,14 @@ handshake — to raw `SST::Event*` objects. Acts as a drop-in replacement for
 
 ---
 
-### `ucie.ucieMultiInterface`
+### `prydwen.ucieMultiInterface`
 
 An `SST::Interfaces::SimpleNetwork` subcomponent that carries multiple virtual networks
 over a UCIe link using FLIT multiplexing. For multi-endpoint topologies.
 
 ---
 
-### `ucie.ucieMultiEndpoint`
+### `prydwen.ucieMultiEndpoint`
 
 A test component that drives traffic across multiple VNs through `ucieMultiInterface`.
 Useful for verifying credit flow and BW-limit behavior.
@@ -118,8 +121,8 @@ Useful for verifying credit flow and BW-limit behavior.
 ## Tests
 
 Tests live in `tests/` and are run via `make test` from the build directory. All tests
-require both the `prydwen` and `ucie` libraries to be registered in SST, plus the
-`mordred` library for physch tests that use Mordred routers.
+require the `prydwen` library to be registered in SST; the physch tests additionally
+require the `mordred` library.
 
 | Test script                          | Description                                              |
 |--------------------------------------|----------------------------------------------------------|

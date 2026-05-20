@@ -101,8 +101,8 @@ class UCIeMultiInterface : public SST::Interfaces::SimpleNetwork {
 public:
     SST_ELI_REGISTER_SUBCOMPONENT(
         UCIeMultiInterface,
-        "ucie",
-        "UCIeMultiInterface",
+        "prydwen",
+        "ucieMultiInterface",
         SST_ELI_ELEMENT_VERSION(1, 0, 0),
         "Multi-stack UCIe adapter-layer SimpleNetwork interface",
         SST::Interfaces::SimpleNetwork

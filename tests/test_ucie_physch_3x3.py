@@ -135,7 +135,7 @@ def attach_rtr_port(rtr, rtr_id, port_idx, port_name, link, ucie_ep_id):
     """
     pc = rtr.setSubComponent("portcontrol", "mordred.rtrPortControlPC", port_idx)
     pc.addParams(PortControlPCParams)
-    ucie = pc.setSubComponent("port_iface", "ucie.UCIePhysChannel", 0)
+    ucie = pc.setSubComponent("port_iface", "prydwen.uciePhysChannel", 0)
     ucie.addParams(UCIeParams)
     ucie.addParams({"port_name": port_name, "endpoint_id": ucie_ep_id})
     rtr.addLink(link, port_name, link_latency)
@@ -198,7 +198,7 @@ for y in range(Y_SIZE):
             ep_lnk = get_link("link_rtr_%d_%d__ep_%d_%d_%d" % (x, y, x, y, k))
             pc = rtr.setSubComponent("portcontrol", "mordred.rtrPortControlPC", port_idx)
             pc.addParams(PortControlPCParams)
-            ucie_rtr = pc.setSubComponent("port_iface", "ucie.UCIePhysChannel", 0)
+            ucie_rtr = pc.setSubComponent("port_iface", "prydwen.uciePhysChannel", 0)
             ucie_rtr.addParams(UCIeParams)
             ucie_rtr.addParams({
                 "port_name"   : port_name,
@@ -214,7 +214,7 @@ for y in range(Y_SIZE):
             ep_iface = ep.setSubComponent("networkIF", "mordred.mordredNicPC")
             ep_iface.addParams(NicPCParams)
 
-            ucie_ep = ep_iface.setSubComponent("port_iface", "ucie.UCIePhysChannel", 0)
+            ucie_ep = ep_iface.setSubComponent("port_iface", "prydwen.uciePhysChannel", 0)
             ucie_ep.addParams(UCIeParams)
             ucie_ep.addParams({
                 "port_name"   : "port",
@@ -231,6 +231,6 @@ sst.setStatisticOutput("sst.statOutputCSV", {
     "filepath"  : "./stats.%s.csv" % testname,
     "separator" : ", ",
 })
-sst.enableAllStatisticsForComponentType("ucie.UCIePhysChannel")
+sst.enableAllStatisticsForComponentType("prydwen.uciePhysChannel")
 
 # EOF

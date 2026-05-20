@@ -89,8 +89,8 @@ class UCIePhysChannel : public SST::Mordred::PhysChannelAPI {
 public:
     SST_ELI_REGISTER_SUBCOMPONENT(
         UCIePhysChannel,
-        "ucie",
-        "UCIePhysChannel",
+        "prydwen",
+        "uciePhysChannel",
         SST_ELI_ELEMENT_VERSION(1, 0, 0),
         "Multi-stack UCIe adapter-layer PhysChannel interface",
         SST::Mordred::PhysChannelAPI

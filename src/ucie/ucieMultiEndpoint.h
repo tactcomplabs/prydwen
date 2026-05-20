@@ -13,8 +13,8 @@ class UCIeMultiEndpoint : public SST::Component {
 public:
     SST_ELI_REGISTER_COMPONENT(
         UCIeMultiEndpoint,
-        "ucie",
-        "UCIeMultiEndpoint",
+        "prydwen",
+        "ucieMultiEndpoint",
         SST_ELI_ELEMENT_VERSION(1, 0, 0),
         "Test endpoint component for the UCIe multi-stack SimpleNetwork interface",
         COMPONENT_CATEGORY_NETWORK

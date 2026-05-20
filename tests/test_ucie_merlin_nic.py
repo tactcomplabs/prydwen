@@ -63,7 +63,7 @@ for my_id in [0, 1]:
         "message_size": MESSAGE_SIZE,
     })
 
-    iface = nic.setSubComponent("networkIF", "ucie.UCIeMultiInterface")
+    iface = nic.setSubComponent("networkIF", "prydwen.ucieMultiInterface")
     iface.addParams({
         "endpoint_id":       my_id,
         "link_latency":      UCIE_LATENCY,
@@ -92,4 +92,4 @@ link.connect(
 # ---------------------------------------------------------------------------
 sst.setStatisticLoadLevel(7)
 sst.setStatisticOutput("sst.statOutputCSV", {"filepath": "stats.test_ucie_merlin_nic.csv"})
-sst.enableAllStatisticsForComponentType("ucie.UCIeMultiInterface")
+sst.enableAllStatisticsForComponentType("prydwen.ucieMultiInterface")

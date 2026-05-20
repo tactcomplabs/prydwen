@@ -12,14 +12,23 @@ set(PrydwenSrcs
     PhysChannelAPI.h
     GenericPhysChannel.h
     GenericPhysChannel.cc
+    ucie/sst_tclconfig.h
+    ucie/ucieFlit.h
+    ucie/ucieMultiInterface.h
+    ucie/ucieMultiInterface.cc
+    ucie/ucieMultiEndpoint.h
+    ucie/ucieMultiEndpoint.cc
+    ucie/uciePhysChannel.h
+    ucie/uciePhysChannel.cc
 )
 
 add_library(prydwen SHARED ${PrydwenSrcs})
-target_include_directories(prydwen PUBLIC ${SST_INSTALL_DIR}/include)
+target_include_directories(prydwen PUBLIC
+    ${SST_INSTALL_DIR}/include
+    ${CMAKE_CURRENT_SOURCE_DIR}/ucie
+)
 
 install(TARGETS prydwen DESTINATION ${CMAKE_CURRENT_SOURCE_DIR})
 install(CODE "execute_process(COMMAND sst-register prydwen prydwen_LIBDIR=${CMAKE_CURRENT_SOURCE_DIR})")
-
-add_subdirectory(ucie)
 
 # EOF

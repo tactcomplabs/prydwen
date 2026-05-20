@@ -101,13 +101,13 @@ rtr_1_topo.addParams({"verbose": 0, "xDim": 2, "yDim": 1})
 # ---------------------------------------------------------------------------
 pc_rtr0_east = rtr_0.setSubComponent("portcontrol", "mordred.rtrPortControlPC", 1)
 pc_rtr0_east.addParams(PortControlPCParams)
-ucie_rtr0_east = pc_rtr0_east.setSubComponent("port_iface", "ucie.UCIePhysChannel", 0)
+ucie_rtr0_east = pc_rtr0_east.setSubComponent("port_iface", "prydwen.uciePhysChannel", 0)
 ucie_rtr0_east.addParams(UCIeParams)
 ucie_rtr0_east.addParams({"port_name": "port1", "endpoint_id": 10})
 
 pc_rtr1_west = rtr_1.setSubComponent("portcontrol", "mordred.rtrPortControlPC", 3)
 pc_rtr1_west.addParams(PortControlPCParams)
-ucie_rtr1_west = pc_rtr1_west.setSubComponent("port_iface", "ucie.UCIePhysChannel", 0)
+ucie_rtr1_west = pc_rtr1_west.setSubComponent("port_iface", "prydwen.uciePhysChannel", 0)
 ucie_rtr1_west.addParams(UCIeParams)
 ucie_rtr1_west.addParams({"port_name": "port3", "endpoint_id": 11})
 
@@ -121,7 +121,7 @@ rtr_1.addLink(rtr_link, "port3", link_latency)
 # ---------------------------------------------------------------------------
 pc_rtr0_local = rtr_0.setSubComponent("portcontrol", "mordred.rtrPortControlPC", 4)
 pc_rtr0_local.addParams(PortControlPCParams)
-ucie_rtr0_local = pc_rtr0_local.setSubComponent("port_iface", "ucie.UCIePhysChannel", 0)
+ucie_rtr0_local = pc_rtr0_local.setSubComponent("port_iface", "prydwen.uciePhysChannel", 0)
 ucie_rtr0_local.addParams(UCIeParams)
 ucie_rtr0_local.addParams({"port_name": "port4", "endpoint_id": 20})
 
@@ -135,7 +135,7 @@ ep0.addParams({
 })
 ep0_iface = ep0.setSubComponent("networkIF", "mordred.mordredNicPC")
 ep0_iface.addParams(MordredNicPCParams)
-ucie_ep0 = ep0_iface.setSubComponent("port_iface", "ucie.UCIePhysChannel", 0)
+ucie_ep0 = ep0_iface.setSubComponent("port_iface", "prydwen.uciePhysChannel", 0)
 ucie_ep0.addParams(UCIeParams)
 ucie_ep0.addParams({"port_name": "port", "endpoint_id": 0})
 
@@ -148,7 +148,7 @@ ep0_iface.addLink(ep0_link, "port", link_latency)
 # ---------------------------------------------------------------------------
 pc_rtr1_local = rtr_1.setSubComponent("portcontrol", "mordred.rtrPortControlPC", 4)
 pc_rtr1_local.addParams(PortControlPCParams)
-ucie_rtr1_local = pc_rtr1_local.setSubComponent("port_iface", "ucie.UCIePhysChannel", 0)
+ucie_rtr1_local = pc_rtr1_local.setSubComponent("port_iface", "prydwen.uciePhysChannel", 0)
 ucie_rtr1_local.addParams(UCIeParams)
 ucie_rtr1_local.addParams({"port_name": "port4", "endpoint_id": 21})
 
@@ -162,7 +162,7 @@ ep1.addParams({
 })
 ep1_iface = ep1.setSubComponent("networkIF", "mordred.mordredNicPC")
 ep1_iface.addParams(MordredNicPCParams)
-ucie_ep1 = ep1_iface.setSubComponent("port_iface", "ucie.UCIePhysChannel", 0)
+ucie_ep1 = ep1_iface.setSubComponent("port_iface", "prydwen.uciePhysChannel", 0)
 ucie_ep1.addParams(UCIeParams)
 ucie_ep1.addParams({"port_name": "port", "endpoint_id": 1})
 
@@ -178,5 +178,5 @@ sst.setStatisticOutput("sst.statOutputCSV", {
     "filepath"  : f"./stats.{testname}.csv",
     "separator" : ", ",
 })
-sst.enableAllStatisticsForComponentType("ucie.UCIePhysChannel")
+sst.enableAllStatisticsForComponentType("prydwen.uciePhysChannel")
 # EOF
