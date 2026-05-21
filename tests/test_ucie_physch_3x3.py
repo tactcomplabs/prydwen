@@ -148,7 +148,7 @@ routers = {}   # (x, y) -> sst.Component
 rtr_id = 0
 for y in range(Y_SIZE):
     for x in range(X_SIZE):
-        rtr = sst.Component("rtr_%d_%d" % (x, y), "mordred.simple_rtr")
+        rtr = sst.Component("rtr_%d_%d" % (x, y), "mordred.mordred_router")
         rtr.addParam("id", rtr_id)
         rtr.addParams(RtrParams)
 

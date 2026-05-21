@@ -82,13 +82,13 @@ MordredNicPCParams = {
 # ---------------------------------------------------------------------------
 # Routers
 # ---------------------------------------------------------------------------
-rtr_0 = sst.Component("rtr_0_0", "mordred.simple_rtr")
+rtr_0 = sst.Component("rtr_0_0", "mordred.mordred_router")
 rtr_0.addParam("id", 0)
 rtr_0.addParams(FixedRtrParams)
 rtr_0_topo = rtr_0.setSubComponent("topology", "mordred.MeshTopology")
 rtr_0_topo.addParams({"verbose": 0, "xDim": 2, "yDim": 1})
 
-rtr_1 = sst.Component("rtr_1_0", "mordred.simple_rtr")
+rtr_1 = sst.Component("rtr_1_0", "mordred.mordred_router")
 rtr_1.addParam("id", 1)
 rtr_1.addParams(FixedRtrParams)
 rtr_1_topo = rtr_1.setSubComponent("topology", "mordred.MeshTopology")
