@@ -14,10 +14,10 @@ set(PrydwenSrcs
     GenericPhysChannel.cc
     ucie/sst_tclconfig.h
     ucie/ucieFlit.h
-    ucie/ucieMultiInterface.h
-    ucie/ucieMultiInterface.cc
-    ucie/ucieMultiEndpoint.h
-    ucie/ucieMultiEndpoint.cc
+    ucie/ucieInterfaceSN.h
+    ucie/ucieInterfaceSN.cc
+    ucie/ucieTestEndpointSN.h
+    ucie/ucieTestEndpointSN.cc
     ucie/uciePhysChannel.h
     ucie/uciePhysChannel.cc
 )
