@@ -11,8 +11,8 @@ UCIe-specific components follow the naming convention `prydwen.ucie<Thing>`:
 |-------------------------------|---------------------------------------------------------------|
 | `prydwen.genericPhysChannel`  | Generic raw-link `PhysChannelAPI` implementation              |
 | `prydwen.uciePhysChannel`     | UCIe adapter-layer `PhysChannelAPI` with FLIT + flow control  |
-| `prydwen.ucieMultiInterface`  | UCIe `SimpleNetwork` subcomponent for multi-endpoint topologies |
-| `prydwen.ucieMultiEndpoint`   | Test endpoint component for `ucieMultiInterface`              |
+| `prydwen.ucieInterfaceSN`  | UCIe `SimpleNetwork` subcomponent for multi-endpoint topologies |
+| `prydwen.ucieTestEndpointSN`   | Test endpoint component for `ucieInterfaceSN`              |
 
 ---
 
@@ -104,16 +104,16 @@ handshake — to raw `SST::Event*` objects. Acts as a drop-in replacement for
 
 ---
 
-### `prydwen.ucieMultiInterface`
+### `prydwen.ucieInterfaceSN`
 
 An `SST::Interfaces::SimpleNetwork` subcomponent that carries multiple virtual networks
 over a UCIe link using FLIT multiplexing. For multi-endpoint topologies.
 
 ---
 
-### `prydwen.ucieMultiEndpoint`
+### `prydwen.ucieTestEndpointSN`
 
-A test component that drives traffic across multiple VNs through `ucieMultiInterface`.
+A test component that drives traffic across multiple VNs through `ucieInterfaceSN`.
 Useful for verifying credit flow and BW-limit behavior.
 
 ---
@@ -127,7 +127,7 @@ require the `mordred` library.
 | Test script                          | Description                                              |
 |--------------------------------------|----------------------------------------------------------|
 | `test_ucie_static.py`                | Static NOP-insertion mode                                |
-| `test_ucie_multistack.py`            | 2-stack point-to-point via `ucieMultiEndpoint`           |
+| `test_ucie_multistack.py`            | 2-stack point-to-point via `ucieTestEndpointSN`           |
 | `test_ucie_enhanced_bw_limit_01.py`  | Asymmetric BW limit: stack 1 limited                     |
 | `test_ucie_enhanced_bw_limit_10.py`  | Asymmetric BW limit: stack 0 limited                     |
 | `test_ucie_merlin_nic.py`            | Single-stack with `merlin.test_nic`                      |
