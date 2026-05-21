@@ -32,10 +32,11 @@ namespace SST::Mordred {
  */
 class PhysChannelLinkEvent : public SST::Event {
 public:
-  SST::Event* payload{nullptr};
-  int         vn{0};
+  SST::Event* payload{ nullptr };
+  int         vn{ 0 };
 
   PhysChannelLinkEvent() = default;
+
   PhysChannelLinkEvent( SST::Event* p, int v ) : payload( p ), vn( v ) {}
 
   void serialize_order( SST::Core::Serialization::serializer& ser ) override {
@@ -70,8 +71,7 @@ public:
   )
 
   SST_ELI_DOCUMENT_PARAMS(
-    {"port_name", "Name of the SST::Link to configure (e.g. 'port0', 'port')", "port"},
-    {"verbose",   "Output verbosity", "0"}
+    { "port_name", "Name of the SST::Link to configure (e.g. 'port0', 'port')", "port" }, { "verbose", "Output verbosity", "0" }
   )
 
   // Uses SHARE_PORTS — parent provides the physical link namespace
@@ -90,21 +90,24 @@ public:
   void        sendUntimedData( SST::Event* payload ) override;
   SST::Event* recvUntimedData() override;
 
-  void init(     unsigned int phase ) override;
-  void setup()                        override;
+  void init( unsigned int phase ) override;
+  void setup() override;
   void complete( unsigned int phase ) override;
 
   bool spaceToSend( int /*vn*/, int /*num_bits*/ ) override { return true; }
 
   bool requestToReceive( int vn ) override {
-    if ( vn < 0 || vn >= static_cast<int>( recvQueues.size() ) ) return false;
+    if( vn < 0 || vn >= static_cast<int>( recvQueues.size() ) )
+      return false;
     return !recvQueues.at( static_cast<size_t>( vn ) ).empty();
   }
 
   void setNotifyOnReceive( HandlerBase* handler ) override { recvNotifyHandler = handler; }
-  void setNotifyOnSend(    HandlerBase* /*handler*/ ) override { /* not used */ }
+
+  void setNotifyOnSend( HandlerBase* /*handler*/ ) override { /* not used */ }
 
   bool isNetworkInitialized() const override { return initialized; }
+
   const UnitAlgebra& getLinkBW() const override { return linkBW; }
 
   // Incoming link event handler (registered on the SST::Link)
@@ -131,14 +134,14 @@ private:
   Output*      output{};
   Link*        link{};
   std::string  portName;
-  int          numVns{1};
-  bool         initialized{false};
+  int          numVns{ 1 };
+  bool         initialized{ false };
   UnitAlgebra  linkBW;
-  HandlerBase* recvNotifyHandler{nullptr};
+  HandlerBase* recvNotifyHandler{ nullptr };
 
   // Per-VN receive queues; outer index == VN
   std::vector<std::queue<SST::Event*>> recvQueues;
 };
 
-} // namespace SST::Mordred
-#endif // MORDRED_GENERICPHYSCHANNEL_H
+}  // namespace SST::Mordred
+#endif  // MORDRED_GENERICPHYSCHANNEL_H

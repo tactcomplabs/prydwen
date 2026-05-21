@@ -18,31 +18,22 @@ using namespace SST::Mordred;
 // ---- Constructor ----
 
 GenericPhysChannel::GenericPhysChannel( ComponentId_t id, Params& params, int num_vns )
-  : PhysChannelAPI( id, params, num_vns ),
-    numVns( num_vns )
-{
+  : PhysChannelAPI( id, params, num_vns ), numVns( num_vns ) {
   const auto verbosity = params.find<uint32_t>( "verbose", 0 );
-  output = new Output(
-    "GenericPhysChannel[" + getName() + ":@p:@t]: ",
-    verbosity, 0, Output::STDOUT );
+  output               = new Output( "GenericPhysChannel[" + getName() + ":@p:@t]: ", verbosity, 0, Output::STDOUT );
 
-  portName = params.find<std::string>( "port_name", "port" );
+  portName             = params.find<std::string>( "port_name", "port" );
 
-  link = configureLink(
-    portName,
-    new Event::Handler2<GenericPhysChannel,
-                        &GenericPhysChannel::handleIncoming>( this ) );
-  if ( !link )
-    output->fatal( CALL_INFO, -1,
-      "GenericPhysChannel: unable to configure link '%s'\n", portName.c_str() );
+  link = configureLink( portName, new Event::Handler2<GenericPhysChannel, &GenericPhysChannel::handleIncoming>( this ) );
+  if( !link )
+    output->fatal( CALL_INFO, -1, "GenericPhysChannel: unable to configure link '%s'\n", portName.c_str() );
 
   recvQueues.resize( static_cast<size_t>( num_vns ) );
 
   // Placeholder BW — actual wire speed is determined by the SST::Link timing
   linkBW = UnitAlgebra( "1b" );
 
-  output->verbose( CALL_INFO, 1, 0,
-    "Constructed; port='%s', num_vns=%d\n", portName.c_str(), numVns );
+  output->verbose( CALL_INFO, 1, 0, "Constructed; port='%s', num_vns=%d\n", portName.c_str(), numVns );
 }
 
 // ---- Lifecycle ----
@@ -74,9 +65,11 @@ bool GenericPhysChannel::send( SST::Event* payload, int vn ) {
 }
 
 SST::Event* GenericPhysChannel::recv( int vn ) {
-  if ( vn < 0 || vn >= static_cast<int>( recvQueues.size() ) ) return nullptr;
+  if( vn < 0 || vn >= static_cast<int>( recvQueues.size() ) )
+    return nullptr;
   auto& q = recvQueues.at( static_cast<size_t>( vn ) );
-  if ( q.empty() ) return nullptr;
+  if( q.empty() )
+    return nullptr;
   SST::Event* ev = q.front();
   q.pop();
   return ev;
@@ -86,23 +79,21 @@ SST::Event* GenericPhysChannel::recv( int vn ) {
 
 void GenericPhysChannel::handleIncoming( SST::Event* ev ) {
   auto* lev = dynamic_cast<PhysChannelLinkEvent*>( ev );
-  if ( !lev )
-    output->fatal( CALL_INFO, -1,
-      "GenericPhysChannel: received unexpected event type on link '%s'\n",
-      portName.c_str() );
+  if( !lev )
+    output->fatal( CALL_INFO, -1, "GenericPhysChannel: received unexpected event type on link '%s'\n", portName.c_str() );
 
   SST::Event* payload = lev->payload;
   const int   vn      = lev->vn;
-  lev->payload = nullptr; // caller owns payload now
+  lev->payload        = nullptr;  // caller owns payload now
   delete lev;
 
-  if ( vn < 0 || vn >= static_cast<int>( recvQueues.size() ) )
-    output->fatal( CALL_INFO, -1,
-      "GenericPhysChannel: incoming VN %d out of range [0,%d)\n",
-      vn, static_cast<int>( recvQueues.size() ) );
+  if( vn < 0 || vn >= static_cast<int>( recvQueues.size() ) )
+    output->fatal(
+      CALL_INFO, -1, "GenericPhysChannel: incoming VN %d out of range [0,%d)\n", vn, static_cast<int>( recvQueues.size() )
+    );
 
   recvQueues.at( static_cast<size_t>( vn ) ).push( payload );
 
-  if ( recvNotifyHandler )
-    (*recvNotifyHandler)( vn );
+  if( recvNotifyHandler )
+    ( *recvNotifyHandler )( vn );
 }
