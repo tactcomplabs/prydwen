@@ -2,7 +2,7 @@
 #include "sst_tclconfig.h"
 #include <cstdint>
 
-namespace SST::UCIe {
+namespace SST::Prydwen::UCIe {
 
 // UCIe FLIT format table (UCIe 2.0/3.0 spec, Table 3-1).
 // total_bytes: bytes on wire including all header and CRC.
@@ -302,4 +302,4 @@ public:
   ImplementSerializable( UCIe::UCIeAgreeFlit )
 };
 
-}  // namespace SST::UCIe
+}  // namespace SST::Prydwen::UCIe

@@ -12,7 +12,6 @@ set(PrydwenSrcs
     PhysChannelAPI.h
     GenericPhysChannel.h
     GenericPhysChannel.cc
-    ucie/sst_tclconfig.h
     ucie/ucieFlit.h
     ucie/ucieInterfaceSN.h
     ucie/ucieInterfaceSN.cc

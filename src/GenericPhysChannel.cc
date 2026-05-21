@@ -13,7 +13,7 @@
 #include "GenericPhysChannel.h"
 
 using namespace SST;
-using namespace SST::Mordred;
+using namespace SST::Prydwen;
 
 // ---- Constructor ----
 

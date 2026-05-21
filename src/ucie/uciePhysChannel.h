@@ -6,7 +6,7 @@
 #include <string>
 #include <vector>
 
-namespace SST::UCIe {
+namespace SST::Prydwen::UCIe {
 
 // ---------------------------------------------------------------------------
 // Per-stack internal state for UCIePhysChannel.
@@ -49,8 +49,8 @@ struct StackStatePC {
 // ---------------------------------------------------------------------------
 // UCIePhysChannel — multi-stack UCIe adapter-layer PhysChannel SubComponent.
 //
-// Implements SST::Mordred::PhysChannelAPI, making it a drop-in physical-channel
-// replacement for mordred.genericPhysChannel. It applies the full UCIe wire
+// Implements SST::Prydwen::PhysChannelAPI, making it a drop-in physical-channel
+// replacement for Prydwen.genericPhysChannel. It applies the full UCIe wire
 // protocol — FLIT serialization, credit-based flow control, and the Init/Agree
 // handshake — to raw SST::Event* objects rather than SimpleNetwork::Request*.
 //
@@ -76,7 +76,7 @@ struct StackStatePC {
 //   Identical 3-phase Init/Agree handshake as UCIeMultiInterface; the parent
 //   may check isNetworkInitialized() in its own init() at phase ≥ 2.
 // ---------------------------------------------------------------------------
-class UCIePhysChannel : public SST::Mordred::PhysChannelAPI {
+class UCIePhysChannel : public SST::Prydwen::PhysChannelAPI {
 public:
   SST_ELI_REGISTER_SUBCOMPONENT(
     UCIePhysChannel,
@@ -84,7 +84,7 @@ public:
     "uciePhysChannel",
     SST_ELI_ELEMENT_VERSION( 1, 0, 0 ),
     "Multi-stack UCIe adapter-layer PhysChannel interface",
-    SST::Mordred::PhysChannelAPI
+    SST::Prydwen::PhysChannelAPI
   )
 
   SST_ELI_DOCUMENT_PARAMS(
@@ -138,7 +138,7 @@ public:
   UCIePhysChannel( SST::ComponentId_t id, SST::Params& params, int num_vns );
   ~UCIePhysChannel() override = default;
 
-  // SST::Mordred::PhysChannelAPI
+  // SST::Prydwen::PhysChannelAPI
   bool        send( SST::Event* payload, int vn ) override;
   SST::Event* recv( int vn ) override;
   void        sendUntimedData( SST::Event* payload ) override;
@@ -248,4 +248,4 @@ private:
   SST::Statistics::Statistic<uint64_t>* stat_nop_flits_sent_;
 };
 
-}  // namespace SST::UCIe
+}  // namespace SST::Prydwen::UCIe

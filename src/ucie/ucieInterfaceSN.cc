@@ -3,7 +3,7 @@
 #include <cmath>
 #include <sstream>
 
-using namespace SST::UCIe;
+using namespace SST::Prydwen::UCIe;
 using Request = SST::Interfaces::SimpleNetwork::Request;
 
 // ---------------------------------------------------------------------------

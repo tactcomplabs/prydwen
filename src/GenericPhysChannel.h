@@ -8,8 +8,8 @@
 // See LICENSE in the top level directory for licensing details
 //
 
-#ifndef MORDRED_GENERICPHYSCHANNEL_H
-#define MORDRED_GENERICPHYSCHANNEL_H
+#ifndef PRYDWEN_GENERICPHYSCHANNEL_H
+#define PRYDWEN_GENERICPHYSCHANNEL_H
 
 // Standard headers
 #include <queue>
@@ -21,7 +21,7 @@
 
 #include "PhysChannelAPI.h"
 
-namespace SST::Mordred {
+namespace SST::Prydwen {
 
 /**
  * Minimal SST::Event wrapper that carries a raw payload and VN tag across a
@@ -45,7 +45,7 @@ public:
     SST_SER( vn );
   }
 
-  ImplementSerializable( SST::Mordred::PhysChannelLinkEvent );
+  ImplementSerializable( SST::Prydwen::PhysChannelLinkEvent );
 };
 
 /**
@@ -67,7 +67,7 @@ public:
     "genericPhysChannel",
     SST_ELI_ELEMENT_VERSION( 0, 2, 0 ),
     "Generic PhysChannelAPI adapter that forwards events over a raw SST::Link via PhysChannelLinkEvent",
-    SST::Mordred::PhysChannelAPI
+    SST::Prydwen::PhysChannelAPI
   )
 
   SST_ELI_DOCUMENT_PARAMS(
@@ -128,7 +128,7 @@ public:
     SST_SER( recvQueues );
   }
 
-  ImplementSerializable( SST::Mordred::GenericPhysChannel );
+  ImplementSerializable( SST::Prydwen::GenericPhysChannel );
 
 private:
   Output*      output{};
@@ -143,5 +143,5 @@ private:
   std::vector<std::queue<SST::Event*>> recvQueues;
 };
 
-}  // namespace SST::Mordred
-#endif  // MORDRED_GENERICPHYSCHANNEL_H
+}  // namespace SST::Prydwen
+#endif  // PRYDWEN_GENERICPHYSCHANNEL_H

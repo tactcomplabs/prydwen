@@ -8,15 +8,15 @@
 // See LICENSE in the top level directory for licensing details
 //
 
-#ifndef MORDRED_PHYSCHANNEL_API_H
-#define MORDRED_PHYSCHANNEL_API_H
+#ifndef PRYDWEN_PHYSCHANNEL_API_H
+#define PRYDWEN_PHYSCHANNEL_API_H
 
 #include "sst_tclconfig.h"
 
-namespace SST::Mordred {
+namespace SST::Prydwen {
 
 /**
- * Abstract base class for Mordred physical channel subcomponents.
+ * Abstract base class for Prydwen physical channel subcomponents.
  *
  * A physical channel moves SST::Event* objects between two endpoints over a
  * raw SST::Link. It is the pluggable transport layer beneath MordredNicPC and
@@ -26,12 +26,12 @@ namespace SST::Mordred {
  * VN count is passed as a constructor argument so implementations can size
  * internal queues at construction time.
  *
- * Callers pass their native event types (MordredFlit, MordredCreditEvent, …)
+ * Callers pass their native event types (e.g., MordredFlit, MordredCreditEvent, …)
  * directly. No SimpleNetwork::Request wrapper is required or produced.
  */
 class PhysChannelAPI : public SST::SubComponent {
 public:
-  SST_ELI_REGISTER_SUBCOMPONENT_API( SST::Mordred::PhysChannelAPI, int )
+  SST_ELI_REGISTER_SUBCOMPONENT_API( SST::Prydwen::PhysChannelAPI, int )
 
   using HandlerBase = SSTHandlerBase<bool, int>;
 
@@ -78,5 +78,5 @@ public:
   void serialize_order( SST::Core::Serialization::serializer& ser ) override { SubComponent::serialize_order( ser ); }
 };
 
-}  // namespace SST::Mordred
-#endif  // MORDRED_PHYSCHANNEL_API_H
+}  // namespace SST::Prydwen
+#endif  // PRYDWEN_PHYSCHANNEL_API_H

@@ -3,7 +3,7 @@
 #include <cmath>
 #include <sstream>
 
-using namespace SST::UCIe;
+using namespace SST::Prydwen::UCIe;
 
 // ---------------------------------------------------------------------------
 // Helpers — parse comma-separated value strings
@@ -68,7 +68,7 @@ int UCIePhysChannel::toExtVn( uint32_t sid, uint32_t ivn ) const {
 // ---------------------------------------------------------------------------
 
 UCIePhysChannel::UCIePhysChannel( ComponentId_t id, Params& params, int num_vns )
-  : SST::Mordred::PhysChannelAPI( id, params, num_vns ), out_( getName() + ": ", 5, 0, Output::STDOUT ), remote_id_( -1 ),
+  : SST::Prydwen::PhysChannelAPI( id, params, num_vns ), out_( getName() + ": ", 5, 0, Output::STDOUT ), remote_id_( -1 ),
     num_vns_( static_cast<uint32_t>( num_vns ) ), num_lanes_( 0 ), lane_speed_gts_( 0 ), next_send_time_ns_( 0 ),
     next_credit_send_time_ns_( 0 ), round_robin_idx_( 0 ), last_sent_stack_( -1 ), remote_num_stacks_( 0 ),
     effective_num_stacks_( 0 ), link_init_received_( false ), link_agreed_( false ), initialized_( false ),

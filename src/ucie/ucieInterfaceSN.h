@@ -5,7 +5,7 @@
 #include <string>
 #include <vector>
 
-namespace SST::UCIe {
+namespace SST::Prydwen::UCIe {
 
 // ---------------------------------------------------------------------------
 // Per-stack internal state (one per protocol stack sharing the physical link).
@@ -280,4 +280,4 @@ private:
   SST::Statistics::Statistic<uint64_t>* stat_nop_flits_sent_;
 };
 
-}  // namespace SST::UCIe
+}  // namespace SST::Prydwen::UCIe
