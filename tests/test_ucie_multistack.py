@@ -66,7 +66,7 @@ SEND_INTERVAL   = "10ns"
 ifaces = {}
 
 for (my_id, remote_id) in [(0, 1), (1, 0)]:
-    ep = sst.Component(f"endpoint{my_id}", "prydwen.ucieMultiEndpoint")
+    ep = sst.Component(f"endpoint{my_id}", "prydwen.ucieTestEndpointSN")
     ep.addParams({
         "id":           my_id,
         "remote_id":    remote_id,
@@ -76,7 +76,7 @@ for (my_id, remote_id) in [(0, 1), (1, 0)]:
         "send_interval":SEND_INTERVAL,
     })
 
-    iface = ep.setSubComponent("iface", "prydwen.ucieMultiInterface")
+    iface = ep.setSubComponent("iface", "prydwen.ucieInterfaceSN")
     iface.addParams({
         "endpoint_id":         my_id,
         "link_latency":        UCIE_LATENCY,
@@ -105,4 +105,4 @@ link.connect(
 # ---------------------------------------------------------------------------
 sst.setStatisticLoadLevel(7)
 sst.setStatisticOutput("sst.statOutputCSV", {"filepath": "stats.test_ucie_multistack.csv"})
-sst.enableAllStatisticsForComponentType("prydwen.ucieMultiInterface")
+sst.enableAllStatisticsForComponentType("prydwen.ucieInterfaceSN")

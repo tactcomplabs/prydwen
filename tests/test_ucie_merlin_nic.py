@@ -4,12 +4,12 @@ UCIe point-to-point test using merlin.test_nic as the traffic generator.
 merlin.test_nic is a standard SST traffic-generator that implements the
 SimpleNetwork consumer API. It sends num_messages to each peer and
 finishes once all expected messages have been received, making it a
-convenient drop-in replacement for ucieMultiEndpoint when the goal is
+convenient drop-in replacement for ucieTestEndpointSN when the goal is
 basic connectivity and throughput verification rather than UCIe-specific
 multi-stack behaviour.
 
 merlin.test_nic creates its networkIF SubComponent with num_vns=1, so
-UCIeMultiInterface must be configured with a single stack and single VN
+UCIeInterfaceSN must be configured with a single stack and single VN
 (num_vns_per_stack must sum to 1).
 
 Stack configuration:
@@ -63,7 +63,7 @@ for my_id in [0, 1]:
         "message_size": MESSAGE_SIZE,
     })
 
-    iface = nic.setSubComponent("networkIF", "prydwen.ucieMultiInterface")
+    iface = nic.setSubComponent("networkIF", "prydwen.ucieInterfaceSN")
     iface.addParams({
         "endpoint_id":       my_id,
         "link_latency":      UCIE_LATENCY,
@@ -92,4 +92,4 @@ link.connect(
 # ---------------------------------------------------------------------------
 sst.setStatisticLoadLevel(7)
 sst.setStatisticOutput("sst.statOutputCSV", {"filepath": "stats.test_ucie_merlin_nic.csv"})
-sst.enableAllStatisticsForComponentType("prydwen.ucieMultiInterface")
+sst.enableAllStatisticsForComponentType("prydwen.ucieInterfaceSN")
