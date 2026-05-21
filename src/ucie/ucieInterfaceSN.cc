@@ -1,4 +1,4 @@
-#include "ucieMultiInterface.h"
+#include "ucieInterfaceSN.h"
 #include <cinttypes>
 #include <cmath>
 #include <sstream>
@@ -10,7 +10,7 @@ using Request = SST::Interfaces::SimpleNetwork::Request;
 // Helpers — parse comma-separated value strings
 // ---------------------------------------------------------------------------
 
-std::vector<int> UCIeMultiInterface::parseIntList(const std::string& s, int default_val) {
+std::vector<int> UCIeInterfaceSN::parseIntList(const std::string& s, int default_val) {
     std::vector<int> result;
     std::istringstream ss(s);
     std::string tok;
@@ -25,7 +25,7 @@ std::vector<int> UCIeMultiInterface::parseIntList(const std::string& s, int defa
     return result;
 }
 
-std::vector<uint32_t> UCIeMultiInterface::parseUint32List(const std::string& s, uint32_t default_val) {
+std::vector<uint32_t> UCIeInterfaceSN::parseUint32List(const std::string& s, uint32_t default_val) {
     auto iv = parseIntList(s, static_cast<int>(default_val));
     std::vector<uint32_t> rv;
     rv.reserve(iv.size());
@@ -37,7 +37,7 @@ std::vector<uint32_t> UCIeMultiInterface::parseUint32List(const std::string& s, 
 // VN mapping: build flat external-VN ↔ (stack, inner_vn) tables
 // ---------------------------------------------------------------------------
 
-void UCIeMultiInterface::buildVnMapping() {
+void UCIeInterfaceSN::buildVnMapping() {
     ext_vn_to_stack_.resize(num_vns_);
     ext_vn_to_inner_vn_.resize(num_vns_);
     inner_to_ext_vn_.resize(num_stacks_);
@@ -53,7 +53,7 @@ void UCIeMultiInterface::buildVnMapping() {
     }
 }
 
-int UCIeMultiInterface::toExtVn(uint32_t sid, uint32_t ivn) const {
+int UCIeInterfaceSN::toExtVn(uint32_t sid, uint32_t ivn) const {
     return inner_to_ext_vn_[sid][ivn];
 }
 
@@ -61,7 +61,7 @@ int UCIeMultiInterface::toExtVn(uint32_t sid, uint32_t ivn) const {
 // Construction
 // ---------------------------------------------------------------------------
 
-UCIeMultiInterface::UCIeMultiInterface(ComponentId_t id, Params& params, int num_vns)
+UCIeInterfaceSN::UCIeInterfaceSN(ComponentId_t id, Params& params, int num_vns)
     : SST::Interfaces::SimpleNetwork(id)
     , out_(getName() + ": ", 5, 0, Output::STDOUT)
     , remote_id_(-1)
@@ -134,7 +134,7 @@ UCIeMultiInterface::UCIeMultiInterface(ComponentId_t id, Params& params, int num
     for (uint32_t v : vns_list) total_vns += v;
     if (total_vns != num_vns_) {
         out_.fatal(CALL_INFO, -1,
-            "UCIeMultiInterface: num_vns_per_stack sums to %" PRIu32 " but parent requested %" PRIu32 " VNs. "
+            "UCIeInterfaceSN: num_vns_per_stack sums to %" PRIu32 " but parent requested %" PRIu32 " VNs. "
             "Set num_vns_per_stack to a comma-separated list that sums to the num_vns "
             "passed when loading this SubComponent.\n",
             total_vns, num_vns_);
@@ -230,9 +230,9 @@ UCIeMultiInterface::UCIeMultiInterface(ComponentId_t id, Params& params, int num
 
     auto latency = params.find<std::string>("link_latency", "2ns");
     link_ = configureLink("ucie_link", latency,
-                new Event::Handler2<UCIeMultiInterface, &UCIeMultiInterface::handleIncoming>(this));
+                new Event::Handler2<UCIeInterfaceSN, &UCIeInterfaceSN::handleIncoming>(this));
     if (!link_)
-        out_.fatal(CALL_INFO, -1, "UCIeMultiInterface requires a connected 'ucie_link' port\n");
+        out_.fatal(CALL_INFO, -1, "UCIeInterfaceSN requires a connected 'ucie_link' port\n");
 
     stat_flits_sent_     = registerStatistic<uint64_t>("flits_sent");
     stat_flits_received_ = registerStatistic<uint64_t>("flits_received");
@@ -242,7 +242,7 @@ UCIeMultiInterface::UCIeMultiInterface(ComponentId_t id, Params& params, int num
     stat_nop_flits_sent_ = registerStatistic<uint64_t>("nop_flits_sent");
 
     out_.verbose(CALL_INFO, 1, 0,
-        "UCIeMultiInterface: id=%" PRId64 " stacks=%" PRIu32 " mode=%s total_vns=%" PRIu32 " "
+        "UCIeInterfaceSN: id=%" PRId64 " stacks=%" PRIu32 " mode=%s total_vns=%" PRIu32 " "
         "format=%" PRId32 "(%s) modules=%" PRIu32 " lanes=%" PRIu32 " speed=%" PRIu32 "GT/s bw=%s ser=%" PRIu64 "ns\n",
         endpoint_id_, num_stacks_,
         is_static_mode ? "static(Multi_Protocol_Enable)"
@@ -263,7 +263,7 @@ UCIeMultiInterface::UCIeMultiInterface(ComponentId_t id, Params& params, int num
 // SST lifecycle
 // ---------------------------------------------------------------------------
 
-void UCIeMultiInterface::init(unsigned int phase) {
+void UCIeInterfaceSN::init(unsigned int phase) {
     out_.verbose(CALL_INFO, 7, 0,
         "init phase=%u initialized=%s link_init_rx=%s link_agreed=%s "
         "untimed_queue=%zu\n",
@@ -325,7 +325,7 @@ void UCIeMultiInterface::init(unsigned int phase) {
                 for (uint32_t sid = effective_num_stacks_; sid < num_stacks_; sid++) {
                     stacks_[sid].enabled = false;
                     out_.verbose(CALL_INFO, 1, 0,
-                        "UCIeMultiInterface: stack %" PRIu32 " disabled "
+                        "UCIeInterfaceSN: stack %" PRIu32 " disabled "
                         "(local_num_stacks=%" PRIu32 " remote_num_stacks=%" PRIu32 " effective=%" PRIu32 ")\n",
                         sid, num_stacks_, remote_num_stacks_, effective_num_stacks_);
                 }
@@ -519,7 +519,7 @@ void UCIeMultiInterface::init(unsigned int phase) {
 // checkInitComplete — set initialized_ when all AGREE FLITs received
 // ---------------------------------------------------------------------------
 
-void UCIeMultiInterface::checkInitComplete() {
+void UCIeInterfaceSN::checkInitComplete() {
     if (!link_agreed_) return;
     for (uint32_t sid = 0; sid < effective_num_stacks_; sid++) {
         if (!stacks_[sid].agree_received) return;
@@ -533,7 +533,7 @@ void UCIeMultiInterface::checkInitComplete() {
     }
 }
 
-void UCIeMultiInterface::complete(unsigned int phase) {
+void UCIeInterfaceSN::complete(unsigned int phase) {
     out_.verbose(CALL_INFO, 7, 0,
         "complete phase=%u untimed_queue=%zu\n", phase, untimed_recv_queue_.size());
     SST::Event* ev;
@@ -553,14 +553,14 @@ void UCIeMultiInterface::complete(unsigned int phase) {
     out_.flush();
 }
 
-void UCIeMultiInterface::setup() {
+void UCIeInterfaceSN::setup() {
     out_.verbose(CALL_INFO, 7, 0,
         "setup(): initialized=%s untimed_queue=%zu\n",
         initialized_ ? "yes" : "no", untimed_recv_queue_.size());
     out_.flush();
     if (!initialized_) {
         out_.fatal(CALL_INFO, -1,
-            "UCIeMultiInterface setup(): link initialization did not complete — "
+            "UCIeInterfaceSN setup(): link initialization did not complete — "
             "AGREE FLITs were not received before setup(). "
             "Ensure both endpoints connected their 'ucie_link' port and "
             "both sides completed init() phases 0 and 1.\n");
@@ -569,9 +569,9 @@ void UCIeMultiInterface::setup() {
     out_.flush();
 }
 
-void UCIeMultiInterface::finish() {
+void UCIeInterfaceSN::finish() {
     out_.verbose(CALL_INFO, 1, 0,
-        "UCIeMultiInterface finish: flits_sent=%" PRIu64 " flits_received=%" PRIu64
+        "UCIeInterfaceSN finish: flits_sent=%" PRIu64 " flits_received=%" PRIu64
         " bytes_sent=%" PRIu64 " bytes_received=%" PRIu64 "\n",
         stat_flits_sent_->getCollectionCount(),
         stat_flits_received_->getCollectionCount(),
@@ -583,7 +583,7 @@ void UCIeMultiInterface::finish() {
 // SimpleNetwork interface
 // ---------------------------------------------------------------------------
 
-bool UCIeMultiInterface::send(Request* req, int ext_vn) {
+bool UCIeInterfaceSN::send(Request* req, int ext_vn) {
     if (ext_vn < 0 || static_cast<uint32_t>(ext_vn) >= num_vns_)
         out_.fatal(CALL_INFO, -1, "send: ext_vn=%" PRId32 " out of range [0, %" PRIu32 ")\n", ext_vn, num_vns_);
     auto uevn = static_cast<uint32_t>(ext_vn);
@@ -616,7 +616,7 @@ bool UCIeMultiInterface::send(Request* req, int ext_vn) {
     return true;
 }
 
-Request* UCIeMultiInterface::recv(int ext_vn) {
+Request* UCIeInterfaceSN::recv(int ext_vn) {
     if (ext_vn < 0 || static_cast<uint32_t>(ext_vn) >= num_vns_)
         out_.fatal(CALL_INFO, -1, "recv: ext_vn=%" PRId32 " out of range [0, %" PRIu32 ")\n", ext_vn, num_vns_);
     auto uevn = static_cast<uint32_t>(ext_vn);
@@ -629,7 +629,7 @@ Request* UCIeMultiInterface::recv(int ext_vn) {
     return req;
 }
 
-bool UCIeMultiInterface::requestToReceive(int ext_vn) {
+bool UCIeInterfaceSN::requestToReceive(int ext_vn) {
     if (ext_vn < 0 || static_cast<uint32_t>(ext_vn) >= num_vns_)
         out_.fatal(CALL_INFO, -1, "requestToReceive: ext_vn=%" PRId32 " out of range [0, %" PRIu32 ")\n", ext_vn, num_vns_);
     auto uevn = static_cast<uint32_t>(ext_vn);
@@ -638,10 +638,10 @@ bool UCIeMultiInterface::requestToReceive(int ext_vn) {
     return !stacks_[sid].recv_queues[ivn].empty();
 }
 
-void UCIeMultiInterface::setNotifyOnReceive(HandlerBase* f) { notify_receive_ = f; }
-void UCIeMultiInterface::setNotifyOnSend(HandlerBase* f)    { notify_send_    = f; }
+void UCIeInterfaceSN::setNotifyOnReceive(HandlerBase* f) { notify_receive_ = f; }
+void UCIeInterfaceSN::setNotifyOnSend(HandlerBase* f)    { notify_send_    = f; }
 
-void UCIeMultiInterface::sendUntimedData(Request* req) {
+void UCIeInterfaceSN::sendUntimedData(Request* req) {
     out_.verbose(CALL_INFO, 7, 0,
         "sendUntimedData: dest=%" PRId64 " size_bits=%zu\n",
         req->dest, req->size_in_bits);
@@ -657,7 +657,7 @@ void UCIeMultiInterface::sendUntimedData(Request* req) {
     link_->sendUntimedData(f);
 }
 
-Request* UCIeMultiInterface::recvUntimedData() {
+Request* UCIeInterfaceSN::recvUntimedData() {
     if (untimed_recv_queue_.empty()) return nullptr;
     auto* req = untimed_recv_queue_.front();
     untimed_recv_queue_.pop_front();
@@ -669,7 +669,7 @@ Request* UCIeMultiInterface::recvUntimedData() {
     return req;
 }
 
-bool UCIeMultiInterface::spaceToSend(int ext_vn, int num_bits) {
+bool UCIeInterfaceSN::spaceToSend(int ext_vn, int num_bits) {
     if (ext_vn < 0 || static_cast<uint32_t>(ext_vn) >= num_vns_)
         out_.fatal(CALL_INFO, -1, "spaceToSend: ext_vn=%" PRId32 " out of range [0, %" PRIu32 ")\n", ext_vn, num_vns_);
     if (num_bits < 0)
@@ -688,7 +688,7 @@ bool UCIeMultiInterface::spaceToSend(int ext_vn, int num_bits) {
 // Arbitration helpers
 // ---------------------------------------------------------------------------
 
-bool UCIeMultiInterface::tryFlitFromStack(uint32_t sid) {
+bool UCIeInterfaceSN::tryFlitFromStack(uint32_t sid) {
     if (!stacks_[sid].enabled) return false;
 
     auto& st = stacks_[sid];
@@ -736,14 +736,14 @@ bool UCIeMultiInterface::tryFlitFromStack(uint32_t sid) {
     return false;
 }
 
-bool UCIeMultiInterface::hasWork(uint32_t sid) const {
+bool UCIeInterfaceSN::hasWork(uint32_t sid) const {
     if (!stacks_[sid].enabled) return false;
     for (const auto& q : stacks_[sid].send_queues)
         if (!q.empty()) return true;
     return false;
 }
 
-void UCIeMultiInterface::sendNop(uint32_t sid) {
+void UCIeInterfaceSN::sendNop(uint32_t sid) {
     auto now_ns       = getCurrentSimTimeNano();
     auto departure_ns = std::max(now_ns, next_send_time_ns_);
     auto* f = new UCIeNopFlit(endpoint_id_, remote_id_, static_cast<uint8_t>(sid));
@@ -757,14 +757,14 @@ void UCIeMultiInterface::sendNop(uint32_t sid) {
 // Multi-stack arbitration dispatcher
 // ---------------------------------------------------------------------------
 
-void UCIeMultiInterface::trySend() {
+void UCIeInterfaceSN::trySend() {
     if (num_stacks_ == 1) {
         tryFlitFromStack(0);
         return;
     }
 
     // Per-stack bandwidth-limit arbitration (UCIe spec §3.1).
-    // See ucieMultiInterface.h class-level comment for the three configurations.
+    // See ucieInterfaceSN.h class-level comment for the three configurations.
     bool last_was_limited = (last_sent_stack_ >= 0) &&
                              stacks_[static_cast<uint32_t>(last_sent_stack_)].effective_bw_limit;
 
@@ -790,7 +790,7 @@ void UCIeMultiInterface::trySend() {
 // Incoming FLIT handler — routes timed DATA/CREDIT/NOP FLITs by stack
 // ---------------------------------------------------------------------------
 
-void UCIeMultiInterface::handleIncoming(SST::Event* ev) {
+void UCIeInterfaceSN::handleIncoming(SST::Event* ev) {
     auto* base = dynamic_cast<UCIeFlitBase*>(ev);
     if (!base) { delete ev; return; }
 
@@ -872,7 +872,7 @@ void UCIeMultiInterface::handleIncoming(SST::Event* ev) {
 // Credit return — staggered on the reverse path, per (stack, inner VN)
 // ---------------------------------------------------------------------------
 
-void UCIeMultiInterface::returnCredits(uint32_t sid, uint32_t ivn) {
+void UCIeInterfaceSN::returnCredits(uint32_t sid, uint32_t ivn) {
     if (stacks_[sid].credits_to_return[ivn] == 0) return;
 
     auto* f = new UCIeCreditFlit(endpoint_id_, remote_id_,

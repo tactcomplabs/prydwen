@@ -4,17 +4,17 @@
 namespace UCIe {
 
 // Test endpoint that drives traffic across all VNs of a UCIeMultiInterface.
-// Load ucieMultiInterface as the "iface" SubComponent in your SST Python script.
+// Load ucieInterfaceSN as the "iface" SubComponent in your SST Python script.
 //
 // The endpoint round-robins sends across VNs 0..num_total_vns-1 so every
 // stack and inner VN gets exercised. The simulation ends once both sides have
 // sent and received all messages.
-class UCIeMultiEndpoint : public SST::Component {
+class UCIeTestEndpointSN : public SST::Component {
 public:
     SST_ELI_REGISTER_COMPONENT(
-        UCIeMultiEndpoint,
+        UCIeTestEndpointSN,
         "prydwen",
-        "ucieMultiEndpoint",
+        "ucieTestEndpointSN",
         SST_ELI_ELEMENT_VERSION(1, 0, 0),
         "Test endpoint component for the UCIe multi-stack SimpleNetwork interface",
         COMPONENT_CATEGORY_NETWORK
@@ -35,8 +35,8 @@ public:
          "SST::Interfaces::SimpleNetwork"}
     )
 
-    UCIeMultiEndpoint(SST::ComponentId_t id, SST::Params& params);
-    ~UCIeMultiEndpoint() override = default;
+    UCIeTestEndpointSN(SST::ComponentId_t id, SST::Params& params);
+    ~UCIeTestEndpointSN() override = default;
 
     void init(unsigned int phase) override;
     void setup() override;

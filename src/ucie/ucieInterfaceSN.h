@@ -9,7 +9,7 @@ namespace SST::UCIe {
 
 // ---------------------------------------------------------------------------
 // Per-stack internal state (one per protocol stack sharing the physical link).
-// These are plain C++ structs managed directly by UCIeMultiInterface — they
+// These are plain C++ structs managed directly by UCIeInterfaceSN — they
 // are not SST SubComponents so no ELI registration is required.
 // ---------------------------------------------------------------------------
 struct StackState {
@@ -68,7 +68,7 @@ struct StackState {
 };
 
 // ---------------------------------------------------------------------------
-// UCIeMultiInterface — multi-stack UCIe adapter-layer SimpleNetwork SubComponent.
+// UCIeInterfaceSN — multi-stack UCIe adapter-layer SimpleNetwork SubComponent.
 //
 // UCIe spec §3.1: a single physical die-to-die link supports at most 2 protocol
 // stacks. Stack 0 is always present; Stack 1 is optional and requires
@@ -97,12 +97,12 @@ struct StackState {
 //            true. Parent endpoints may perform their own initialization in
 //            init() at phase >= 2 by checking isNetworkInitialized().
 // ---------------------------------------------------------------------------
-class UCIeMultiInterface : public SST::Interfaces::SimpleNetwork {
+class UCIeInterfaceSN : public SST::Interfaces::SimpleNetwork {
 public:
     SST_ELI_REGISTER_SUBCOMPONENT(
-        UCIeMultiInterface,
+        UCIeInterfaceSN,
         "prydwen",
-        "ucieMultiInterface",
+        "ucieInterfaceSN",
         SST_ELI_ELEMENT_VERSION(1, 0, 0),
         "Multi-stack UCIe adapter-layer SimpleNetwork interface",
         SST::Interfaces::SimpleNetwork
@@ -131,7 +131,7 @@ public:
     )
 
     SST_ELI_DOCUMENT_PORTS(
-        {"ucie_link", "Physical UCIe die-to-die link — connect to remote UCIeMultiInterface", {}}
+        {"ucie_link", "Physical UCIe die-to-die link — connect to remote UCIeInterfaceSN", {}}
     )
 
     SST_ELI_DOCUMENT_STATISTICS(
@@ -144,8 +144,8 @@ public:
                            "(any stack whose effective_bw_limit=1)",            "count", 1},
     )
 
-    UCIeMultiInterface(SST::ComponentId_t id, SST::Params& params, int num_vns);
-    ~UCIeMultiInterface() override = default;
+    UCIeInterfaceSN(SST::ComponentId_t id, SST::Params& params, int num_vns);
+    ~UCIeInterfaceSN() override = default;
 
     // SST::Interfaces::SimpleNetwork
     bool     send(Request* req, int vn) override;

@@ -1,10 +1,10 @@
-#include "ucieMultiEndpoint.h"
+#include "ucieTestEndpointSN.h"
 #include <cinttypes>
 
 using namespace UCIe;
 using namespace SST;
 
-UCIeMultiEndpoint::UCIeMultiEndpoint(ComponentId_t id, Params& params)
+UCIeTestEndpointSN::UCIeTestEndpointSN(ComponentId_t id, Params& params)
     : SST::Component(id)
     , out_(getName() + ": ", 5, 0, Output::STDOUT)
     , next_send_vn_(0)
@@ -25,32 +25,32 @@ UCIeMultiEndpoint::UCIeMultiEndpoint(ComponentId_t id, Params& params)
 
     auto interval = params.find<std::string>("send_interval", "10ns");
     registerClock(interval,
-        new Clock::Handler2<UCIeMultiEndpoint, &UCIeMultiEndpoint::clockTick>(this));
+        new Clock::Handler2<UCIeTestEndpointSN, &UCIeTestEndpointSN::clockTick>(this));
 
     iface_ = loadUserSubComponent<Interfaces::SimpleNetwork>(
         "iface", ComponentInfo::SHARE_NONE, static_cast<int>(num_total_vns_));
     if (!iface_) {
         out_.fatal(CALL_INFO, -1,
-            "UCIeMultiEndpoint requires a SimpleNetwork SubComponent in slot 'iface'\n");
+            "UCIeTestEndpointSN requires a SimpleNetwork SubComponent in slot 'iface'\n");
     }
 
     iface_->setNotifyOnReceive(
         new Interfaces::SimpleNetwork::Handler2<
-            UCIeMultiEndpoint, &UCIeMultiEndpoint::onReceive>(this));
+            UCIeTestEndpointSN, &UCIeTestEndpointSN::onReceive>(this));
     iface_->setNotifyOnSend(
         new Interfaces::SimpleNetwork::Handler2<
-            UCIeMultiEndpoint, &UCIeMultiEndpoint::onSendReady>(this));
+            UCIeTestEndpointSN, &UCIeTestEndpointSN::onSendReady>(this));
 
     registerAsPrimaryComponent();
     primaryComponentDoNotEndSim();
 
     out_.verbose(CALL_INFO, 1, 0,
-        "UCIeMultiEndpoint: id=%" PRId64 " remote=%" PRId64
+        "UCIeTestEndpointSN: id=%" PRId64 " remote=%" PRId64
         " total_vns=%" PRIu32 " msgs/vn=%" PRIu32 " size=%" PRIu32 "B\n",
         my_id_, remote_id_, num_total_vns_, num_messages_, msg_size_bytes_);
 }
 
-void UCIeMultiEndpoint::init(unsigned int phase) {
+void UCIeTestEndpointSN::init(unsigned int phase) {
     out_.verbose(CALL_INFO, 7, 0, "init phase=%u network_initialized=%s\n",
         phase, iface_->isNetworkInitialized() ? "yes" : "no");
     iface_->init(phase);
@@ -59,7 +59,7 @@ void UCIeMultiEndpoint::init(unsigned int phase) {
     out_.flush();
 }
 
-void UCIeMultiEndpoint::setup() {
+void UCIeTestEndpointSN::setup() {
     out_.verbose(CALL_INFO, 7, 0, "setup()\n");
     out_.flush();
     iface_->setup();
@@ -67,7 +67,7 @@ void UCIeMultiEndpoint::setup() {
     out_.flush();
 }
 
-void UCIeMultiEndpoint::finish() {
+void UCIeTestEndpointSN::finish() {
     iface_->finish();
     uint32_t total_sent = 0, total_recv = 0;
     for (uint32_t vn = 0; vn < num_total_vns_; vn++) {
@@ -76,11 +76,11 @@ void UCIeMultiEndpoint::finish() {
         out_.verbose(CALL_INFO, 1, 0,
             "  vn=%" PRIu32 ": sent=%" PRIu32 " received=%" PRIu32 "\n", vn, msgs_sent_[vn], msgs_received_[vn]);
     }
-    out_.output("UCIeMultiEndpoint %" PRId64 ": total_sent=%" PRIu32 " total_received=%" PRIu32 "\n",
+    out_.output("UCIeTestEndpointSN %" PRId64 ": total_sent=%" PRIu32 " total_received=%" PRIu32 "\n",
                 my_id_, total_sent, total_recv);
 }
 
-bool UCIeMultiEndpoint::clockTick(Cycle_t cycle) {
+bool UCIeTestEndpointSN::clockTick(Cycle_t cycle) {
 
     // Drain all received messages across every VN
     for (uint32_t vn = 0; vn < num_total_vns_; vn++) {
@@ -140,12 +140,12 @@ bool UCIeMultiEndpoint::clockTick(Cycle_t cycle) {
     return false;
 }
 
-bool UCIeMultiEndpoint::onReceive(int vn) {
+bool UCIeTestEndpointSN::onReceive(int vn) {
     out_.verbose(CALL_INFO, 7, 0, "onReceive callback vn=%d\n", vn);
     return true; // drain happens on next clock tick
 }
 
-bool UCIeMultiEndpoint::onSendReady(int vn) {
+bool UCIeTestEndpointSN::onSendReady(int vn) {
     out_.verbose(CALL_INFO, 7, 0, "onSendReady callback vn=%d\n", vn);
     return true;
 }

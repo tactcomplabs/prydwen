@@ -10,7 +10,7 @@ namespace SST::UCIe {
 
 // ---------------------------------------------------------------------------
 // Per-stack internal state for UCIePhysChannel.
-// Identical shape to StackState (ucieMultiInterface.h) except queues hold
+// Identical shape to StackState (ucieInterfaceSN.h) except queues hold
 // raw SST::Event* rather than SimpleNetwork::Request*.
 // ---------------------------------------------------------------------------
 struct StackStatePC {
