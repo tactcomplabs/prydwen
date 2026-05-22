@@ -43,24 +43,33 @@ constexpr int FLIT_FORMAT_DEFAULT = 5;
 // ---------------------------------------------------------------------------
 // UCIe FLIT class hierarchy.
 //
-// UCIeFlitBase is the common routing base; it is never sent directly. The
-// five concrete derived classes carry only the fields each type needs:
+// UCIeFlitBase — common base; never sent directly. Carries only the type
+//   discriminator; src/dest are intentionally absent because prydwen is a
+//   point-to-point physical link and the endpoints are topologically fixed.
 //
+// UCIeWireFlit — intermediate base for all timed-path flits; adds stack_id,
+//   which is shared by DATA, CREDIT, and NOP. Never sent directly.
+//
+// Timed-path (DATA / CREDIT / NOP) — derive from UCIeWireFlit:
 //   UCIeDataFlit      — SimpleNetwork path; owns a Request*
 //   UCIePhysDataFlit  — PhysChannelAPI path; owns a raw SST::Event*
-//   UCIeCreditFlit  — main simulation path; no Request* (smaller than Data)
-//   UCIeNopFlit     — main simulation path; minimal (just stack_id)
-//   UCIeInitFlit    — untimed init phase only; link-level or per-stack advertisement
-//   UCIeAgreeFlit   — untimed init phase only; agreed negotiated values
+//   UCIeCreditFlit    — credit return; no payload
+//   UCIeNopFlit       — wire-slot filler for BW-limit enforcement; no payload
 //
-// Serialization pattern: each derived class serialize_order() chains to
-// UCIeFlitBase::serialize_order() so base fields (type, src, dest) are
-// serialized exactly once. Both the base and each derived class carry
-// ImplementSerializable so SST's factory can reconstruct the correct type.
+// Untimed-path (init / agree) — derive directly from UCIeFlitBase:
+//   UCIeLinkInitFlit   — phase 0, link-level: physical params + sender_id
+//   UCIeStackInitFlit  — phase 0, per-stack:  VN count, credits, bw_limit
+//   UCIeLinkAgreeFlit  — phase 1, link-level: effective_num_stacks
+//   UCIeStackAgreeFlit — phase 1, per-stack:  negotiated bw_limit, VN count, credits
+//
+// Serialization: each derived class serialize_order() chains to its parent
+// so base fields are serialized exactly once. Both non-leaf bases and each
+// concrete type carry ImplementSerializable so SST's factory can reconstruct
+// the correct dynamic type.
 // ---------------------------------------------------------------------------
 
 // ---------------------------------------------------------------------------
-// UCIeFlitBase — routing base, never instantiated directly
+// UCIeFlitBase — common base, never instantiated directly
 // ---------------------------------------------------------------------------
 class UCIeFlitBase : public SST::Event {
 public:
@@ -68,52 +77,66 @@ public:
   using nid_t   = SST::Interfaces::SimpleNetwork::nid_t;
 
   enum class Type : uint8_t {
-    DATA,    // Carries a Request* across the FDI boundary
-    CREDIT,  // Standalone credit return for one (stack, VN)
-    NOP,     // Fills a wire slot during 50%-BW-limit enforcement;
-             // discarded silently by the receiver (UCIe spec §3.1)
-    INIT,    // Untimed phase 0: advertise local link/stack configuration
-    AGREE,   // Untimed phase 1: confirm negotiated effective configuration
+    DATA,        // Carries a payload across the FDI boundary
+    CREDIT,      // Standalone credit return for one (stack, VN)
+    NOP,         // Fills a wire slot during 50%-BW-limit enforcement;
+                 // discarded silently by the receiver (UCIe spec §3.1)
+    LINK_INIT,   // Untimed phase 0: link-level physical param advertisement
+    STACK_INIT,  // Untimed phase 0: per-stack VN/credit/BW advertisement
+    LINK_AGREE,  // Untimed phase 1: link-level effective_num_stacks confirmation
+    STACK_AGREE, // Untimed phase 1: per-stack negotiated value confirmation
   };
 
-  Type    type;
-  int64_t src;
-  int64_t dest;
+  Type type;
 
-  UCIeFlitBase() : SST::Event(), type( Type::DATA ), src( 0 ), dest( 0 ) {}
+  UCIeFlitBase() : SST::Event(), type( Type::DATA ) {}
 
-  UCIeFlitBase( Type t, int64_t s, int64_t d ) : SST::Event(), type( t ), src( s ), dest( d ) {}
+  explicit UCIeFlitBase( Type t ) : SST::Event(), type( t ) {}
 
   void serialize_order( SST::Core::Serialization::serializer& ser ) override {
     Event::serialize_order( ser );
     SST_SER( type );
-    SST_SER( src );
-    SST_SER( dest );
   }
 
   ImplementSerializable( UCIe::UCIeFlitBase )
 };
 
 // ---------------------------------------------------------------------------
-// UCIeDataFlit — main simulation path; owns a Request*
+// UCIeWireFlit — timed-path intermediate base, never instantiated directly
 // ---------------------------------------------------------------------------
-class UCIeDataFlit : public UCIeFlitBase {
+class UCIeWireFlit : public UCIeFlitBase {
 public:
-  int      vn;  // inner VN within the stack
-  uint8_t  stack_id;
+  uint8_t stack_id;
+
+  UCIeWireFlit() : UCIeFlitBase( Type::DATA ), stack_id( 0 ) {}
+
+  UCIeWireFlit( Type t, uint8_t sid ) : UCIeFlitBase( t ), stack_id( sid ) {}
+
+  void serialize_order( SST::Core::Serialization::serializer& ser ) override {
+    UCIeFlitBase::serialize_order( ser );
+    SST_SER( stack_id );
+  }
+
+  ImplementSerializable( UCIe::UCIeWireFlit )
+};
+
+// ---------------------------------------------------------------------------
+// UCIeDataFlit — SimpleNetwork path; owns a Request*
+// ---------------------------------------------------------------------------
+class UCIeDataFlit : public UCIeWireFlit {
+public:
+  int      vn;   // inner VN within the stack
   Request* req;  // owned; transferred to receiver's recv_queue on arrival
 
-  UCIeDataFlit() : UCIeFlitBase( Type::DATA, 0, 0 ), vn( 0 ), stack_id( 0 ), req( nullptr ) {}
+  UCIeDataFlit() : UCIeWireFlit( Type::DATA, 0 ), vn( 0 ), req( nullptr ) {}
 
-  UCIeDataFlit( int64_t src, int64_t dest, int vn, uint8_t sid )
-    : UCIeFlitBase( Type::DATA, src, dest ), vn( vn ), stack_id( sid ), req( nullptr ) {}
+  UCIeDataFlit( int vn_, uint8_t sid ) : UCIeWireFlit( Type::DATA, sid ), vn( vn_ ), req( nullptr ) {}
 
   ~UCIeDataFlit() override { delete req; }
 
   void serialize_order( SST::Core::Serialization::serializer& ser ) override {
-    UCIeFlitBase::serialize_order( ser );
+    UCIeWireFlit::serialize_order( ser );
     SST_SER( vn );
-    SST_SER( stack_id );
     SST_SER( req );
   }
 
@@ -121,7 +144,7 @@ public:
 };
 
 // ---------------------------------------------------------------------------
-// UCIePhysDataFlit — PhysChannelAPI simulation path; owns a raw SST::Event*
+// UCIePhysDataFlit — PhysChannelAPI path; owns a raw SST::Event*
 //
 // Used by UCIePhysChannel (PhysChannelAPI implementation). The payload is
 // a caller-native event (e.g. MordredFlit) transferred across the UCIe wire
@@ -129,23 +152,20 @@ public:
 // exactly one UCIe FLIT slot — callers must ensure events fit within
 // flit_payload_bytes.
 // ---------------------------------------------------------------------------
-class UCIePhysDataFlit : public UCIeFlitBase {
+class UCIePhysDataFlit : public UCIeWireFlit {
 public:
   SST::Event* payload;  // owned; transferred to receiver's recv_queue on arrival
   int         vn;       // inner VN within the stack
-  uint8_t     stack_id;
 
-  UCIePhysDataFlit() : UCIeFlitBase( Type::DATA, 0, 0 ), payload( nullptr ), vn( 0 ), stack_id( 0 ) {}
+  UCIePhysDataFlit() : UCIeWireFlit( Type::DATA, 0 ), payload( nullptr ), vn( 0 ) {}
 
-  UCIePhysDataFlit( int64_t src, int64_t dest, int vn_, uint8_t sid )
-    : UCIeFlitBase( Type::DATA, src, dest ), payload( nullptr ), vn( vn_ ), stack_id( sid ) {}
+  UCIePhysDataFlit( int vn_, uint8_t sid ) : UCIeWireFlit( Type::DATA, sid ), payload( nullptr ), vn( vn_ ) {}
 
   ~UCIePhysDataFlit() override { delete payload; }
 
   void serialize_order( SST::Core::Serialization::serializer& ser ) override {
-    UCIeFlitBase::serialize_order( ser );
+    UCIeWireFlit::serialize_order( ser );
     SST_SER( vn );
-    SST_SER( stack_id );
     SST_SER( payload );
   }
 
@@ -153,153 +173,160 @@ public:
 };
 
 // ---------------------------------------------------------------------------
-// UCIeCreditFlit — main simulation path; no Request* field
+// UCIeCreditFlit — credit return; no payload
 // ---------------------------------------------------------------------------
-class UCIeCreditFlit : public UCIeFlitBase {
+class UCIeCreditFlit : public UCIeWireFlit {
 public:
   uint32_t credits_returned;  // number of credits being returned
   int      vn;                // inner VN the credits apply to
-  uint8_t  stack_id;
 
-  UCIeCreditFlit() : UCIeFlitBase( Type::CREDIT, 0, 0 ), credits_returned( 0 ), vn( 0 ), stack_id( 0 ) {}
+  UCIeCreditFlit() : UCIeWireFlit( Type::CREDIT, 0 ), credits_returned( 0 ), vn( 0 ) {}
 
-  UCIeCreditFlit( int64_t src, int64_t dest, uint32_t cr, int vn, uint8_t sid )
-    : UCIeFlitBase( Type::CREDIT, src, dest ), credits_returned( cr ), vn( vn ), stack_id( sid ) {}
+  UCIeCreditFlit( uint32_t cr, int vn_, uint8_t sid )
+    : UCIeWireFlit( Type::CREDIT, sid ), credits_returned( cr ), vn( vn_ ) {}
 
   void serialize_order( SST::Core::Serialization::serializer& ser ) override {
-    UCIeFlitBase::serialize_order( ser );
+    UCIeWireFlit::serialize_order( ser );
     SST_SER( credits_returned );
     SST_SER( vn );
-    SST_SER( stack_id );
   }
 
   ImplementSerializable( UCIe::UCIeCreditFlit )
 };
 
 // ---------------------------------------------------------------------------
-// UCIeNopFlit — main simulation path; minimal wire-slot filler
+// UCIeNopFlit — wire-slot filler for BW-limit enforcement; no payload
 // ---------------------------------------------------------------------------
-class UCIeNopFlit : public UCIeFlitBase {
+class UCIeNopFlit : public UCIeWireFlit {
 public:
-  uint8_t stack_id;
+  UCIeNopFlit() : UCIeWireFlit( Type::NOP, 0 ) {}
 
-  UCIeNopFlit() : UCIeFlitBase( Type::NOP, 0, 0 ), stack_id( 0 ) {}
-
-  UCIeNopFlit( int64_t src, int64_t dest, uint8_t sid ) : UCIeFlitBase( Type::NOP, src, dest ), stack_id( sid ) {}
+  explicit UCIeNopFlit( uint8_t sid ) : UCIeWireFlit( Type::NOP, sid ) {}
 
   void serialize_order( SST::Core::Serialization::serializer& ser ) override {
-    UCIeFlitBase::serialize_order( ser );
-    SST_SER( stack_id );
+    UCIeWireFlit::serialize_order( ser );
   }
 
   ImplementSerializable( UCIe::UCIeNopFlit )
 };
 
 // ---------------------------------------------------------------------------
-// UCIeInitFlit — untimed init phase 0 advertisement.
+// UCIeLinkInitFlit — untimed phase 0, link-level advertisement.
 //
-// is_global == true  → link-level INIT: carries physical-layer parameters
-//                      that must match on both sides.
-// is_global == false → per-stack INIT: carries VN count, credits, and
-//                      bandwidth limit for one stack.
-//
-// Unused fields in each case are zero-initialized.
+// Carries physical-layer parameters that must match on both sides, plus
+// sender_id so the receiver can record the remote endpoint's identity.
 // ---------------------------------------------------------------------------
-class UCIeInitFlit : public UCIeFlitBase {
+class UCIeLinkInitFlit : public UCIeFlitBase {
 public:
-  bool is_global;
-
-  // Link-level fields (is_global == true)
+  int64_t  sender_id;       // endpoint ID of the sender; recorded as remote_id_
   uint32_t num_stacks;      // how many protocol stacks this side has
   int      flit_format;     // UCIe FLIT format (1-6); must match remote
   uint32_t num_lanes;       // lane count per module; must match remote
   uint32_t lane_speed_gts;  // lane speed GT/s; must match remote
   uint32_t num_modules;     // number of UCIe modules bonded together; must match remote
 
-  // Per-stack fields (is_global == false)
-  uint8_t  stack_id;
-  uint32_t num_vns;
-  uint32_t credits_per_vn;
-  uint8_t  bw_limit;  // 0 = receiver accepts 100% BW; 1 = limited to 50%
+  UCIeLinkInitFlit() : UCIeFlitBase( Type::LINK_INIT ), sender_id( 0 ), num_stacks( 0 ), flit_format( 0 ),
+                       num_lanes( 0 ), lane_speed_gts( 0 ), num_modules( 0 ) {}
 
-  // Link-level constructor
-  UCIeInitFlit( int64_t src, int64_t dest, uint32_t ns, int ff, uint32_t nl, uint32_t ls, uint32_t nm )
-    : UCIeFlitBase( Type::INIT, src, dest ), is_global( true ), num_stacks( ns ), flit_format( ff ), num_lanes( nl ),
-      lane_speed_gts( ls ), num_modules( nm ), stack_id( 0 ), num_vns( 0 ), credits_per_vn( 0 ), bw_limit( 0 ) {}
-
-  // Per-stack constructor
-  UCIeInitFlit( int64_t src, int64_t dest, uint8_t sid, uint32_t nvns, uint32_t creds, uint8_t bwl )
-    : UCIeFlitBase( Type::INIT, src, dest ), is_global( false ), num_stacks( 0 ), flit_format( 0 ), num_lanes( 0 ),
-      lane_speed_gts( 0 ), num_modules( 0 ), stack_id( sid ), num_vns( nvns ), credits_per_vn( creds ), bw_limit( bwl ) {}
-
-  // Default constructor (for deserialization)
-  UCIeInitFlit()
-    : UCIeFlitBase( Type::INIT, 0, 0 ), is_global( false ), num_stacks( 0 ), flit_format( 0 ), num_lanes( 0 ), lane_speed_gts( 0 ),
-      num_modules( 0 ), stack_id( 0 ), num_vns( 0 ), credits_per_vn( 0 ), bw_limit( 0 ) {}
+  UCIeLinkInitFlit( int64_t sid, uint32_t ns, int ff, uint32_t nl, uint32_t ls, uint32_t nm )
+    : UCIeFlitBase( Type::LINK_INIT ), sender_id( sid ), num_stacks( ns ), flit_format( ff ),
+      num_lanes( nl ), lane_speed_gts( ls ), num_modules( nm ) {}
 
   void serialize_order( SST::Core::Serialization::serializer& ser ) override {
     UCIeFlitBase::serialize_order( ser );
-    SST_SER( is_global );
+    SST_SER( sender_id );
     SST_SER( num_stacks );
     SST_SER( flit_format );
     SST_SER( num_lanes );
     SST_SER( lane_speed_gts );
     SST_SER( num_modules );
+  }
+
+  ImplementSerializable( UCIe::UCIeLinkInitFlit )
+};
+
+// ---------------------------------------------------------------------------
+// UCIeStackInitFlit — untimed phase 0, per-stack advertisement.
+//
+// Carries VN count, receive-buffer credits, and bandwidth-limit preference
+// for one protocol stack.
+// ---------------------------------------------------------------------------
+class UCIeStackInitFlit : public UCIeFlitBase {
+public:
+  uint8_t  stack_id;
+  uint32_t num_vns;
+  uint32_t credits_per_vn;
+  uint8_t  bw_limit;  // 0 = receiver accepts 100% BW; 1 = limited to 50%
+
+  UCIeStackInitFlit() : UCIeFlitBase( Type::STACK_INIT ), stack_id( 0 ), num_vns( 0 ),
+                        credits_per_vn( 0 ), bw_limit( 0 ) {}
+
+  UCIeStackInitFlit( uint8_t sid, uint32_t nvns, uint32_t creds, uint8_t bwl )
+    : UCIeFlitBase( Type::STACK_INIT ), stack_id( sid ), num_vns( nvns ),
+      credits_per_vn( creds ), bw_limit( bwl ) {}
+
+  void serialize_order( SST::Core::Serialization::serializer& ser ) override {
+    UCIeFlitBase::serialize_order( ser );
     SST_SER( stack_id );
     SST_SER( num_vns );
     SST_SER( credits_per_vn );
     SST_SER( bw_limit );
   }
 
-  ImplementSerializable( UCIe::UCIeInitFlit )
+  ImplementSerializable( UCIe::UCIeStackInitFlit )
 };
 
 // ---------------------------------------------------------------------------
-// UCIeAgreeFlit — untimed init phase 1 confirmation of negotiated values.
+// UCIeLinkAgreeFlit — untimed phase 1, link-level confirmation.
 //
-// is_global == true  → link-level AGREE: carries effective_num_stacks.
-// is_global == false → per-stack AGREE: carries agreed bw_limit, VN count,
-//                      and credits for one stack.
+// Carries effective_num_stacks: the min(local, remote) after negotiation.
 // ---------------------------------------------------------------------------
-class UCIeAgreeFlit : public UCIeFlitBase {
+class UCIeLinkAgreeFlit : public UCIeFlitBase {
 public:
-  bool is_global;
-
-  // Link-level (is_global == true)
   uint32_t effective_num_stacks;
 
-  // Per-stack (is_global == false)
-  uint8_t  stack_id;
-  uint8_t  effective_bw_limit;  // 0=100%, 1=50%
-  uint32_t effective_num_vns;
-  uint32_t effective_credits_per_vn;
+  UCIeLinkAgreeFlit() : UCIeFlitBase( Type::LINK_AGREE ), effective_num_stacks( 0 ) {}
 
-  // Link-level constructor
-  UCIeAgreeFlit( int64_t src, int64_t dest, uint32_t ens )
-    : UCIeFlitBase( Type::AGREE, src, dest ), is_global( true ), effective_num_stacks( ens ), stack_id( 0 ),
-      effective_bw_limit( 0 ), effective_num_vns( 0 ), effective_credits_per_vn( 0 ) {}
-
-  // Per-stack constructor
-  UCIeAgreeFlit( int64_t src, int64_t dest, uint8_t sid, uint8_t bwl, uint32_t nvns, uint32_t creds )
-    : UCIeFlitBase( Type::AGREE, src, dest ), is_global( false ), effective_num_stacks( 0 ), stack_id( sid ),
-      effective_bw_limit( bwl ), effective_num_vns( nvns ), effective_credits_per_vn( creds ) {}
-
-  // Default constructor (for deserialization)
-  UCIeAgreeFlit()
-    : UCIeFlitBase( Type::AGREE, 0, 0 ), is_global( false ), effective_num_stacks( 0 ), stack_id( 0 ), effective_bw_limit( 0 ),
-      effective_num_vns( 0 ), effective_credits_per_vn( 0 ) {}
+  explicit UCIeLinkAgreeFlit( uint32_t ens )
+    : UCIeFlitBase( Type::LINK_AGREE ), effective_num_stacks( ens ) {}
 
   void serialize_order( SST::Core::Serialization::serializer& ser ) override {
     UCIeFlitBase::serialize_order( ser );
-    SST_SER( is_global );
     SST_SER( effective_num_stacks );
+  }
+
+  ImplementSerializable( UCIe::UCIeLinkAgreeFlit )
+};
+
+// ---------------------------------------------------------------------------
+// UCIeStackAgreeFlit — untimed phase 1, per-stack confirmation.
+//
+// Carries the negotiated effective bw_limit, VN count, and credits for one
+// protocol stack.
+// ---------------------------------------------------------------------------
+class UCIeStackAgreeFlit : public UCIeFlitBase {
+public:
+  uint8_t  stack_id;
+  uint8_t  effective_bw_limit;       // 0=100%, 1=50%
+  uint32_t effective_num_vns;
+  uint32_t effective_credits_per_vn;
+
+  UCIeStackAgreeFlit() : UCIeFlitBase( Type::STACK_AGREE ), stack_id( 0 ), effective_bw_limit( 0 ),
+                         effective_num_vns( 0 ), effective_credits_per_vn( 0 ) {}
+
+  UCIeStackAgreeFlit( uint8_t sid, uint8_t bwl, uint32_t nvns, uint32_t creds )
+    : UCIeFlitBase( Type::STACK_AGREE ), stack_id( sid ), effective_bw_limit( bwl ),
+      effective_num_vns( nvns ), effective_credits_per_vn( creds ) {}
+
+  void serialize_order( SST::Core::Serialization::serializer& ser ) override {
+    UCIeFlitBase::serialize_order( ser );
     SST_SER( stack_id );
     SST_SER( effective_bw_limit );
     SST_SER( effective_num_vns );
     SST_SER( effective_credits_per_vn );
   }
 
-  ImplementSerializable( UCIe::UCIeAgreeFlit )
+  ImplementSerializable( UCIe::UCIeStackAgreeFlit )
 };
 
 }  // namespace SST::Prydwen::UCIe

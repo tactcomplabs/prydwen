@@ -332,200 +332,189 @@ void UCIeInterfaceSN::init( unsigned int phase ) {
 
     switch( base->type ) {
 
-    case UCIeFlitBase::Type::INIT: {
-      auto* f    = static_cast<UCIeInitFlit*>( base );
-      remote_id_ = f->src;
+    case UCIeFlitBase::Type::LINK_INIT: {
+      auto* f    = static_cast<UCIeLinkInitFlit*>( base );
+      remote_id_ = f->sender_id;
 
-      if( f->is_global ) {
-        // -------------------------------------------------------
-        // Link-level INIT — validate physical params; negotiate stacks
-        // -------------------------------------------------------
-        if( link_init_received_ )
-          break;  // process only once
+      if( link_init_received_ )
+        break;
 
-        remote_num_stacks_    = f->num_stacks;
-        effective_num_stacks_ = std::min( num_stacks_, remote_num_stacks_ );
+      remote_num_stacks_    = f->num_stacks;
+      effective_num_stacks_ = std::min( num_stacks_, remote_num_stacks_ );
 
-        // Physical parameters must be identical on both sides.
-        if( f->flit_format != flit_format_ ) {
-          out_.fatal(
-            CALL_INFO,
-            -1,
-            "UCIe link config mismatch: local flit_format=%" PRId32 " remote flit_format=%" PRId32 ". "
-            "Both endpoints must be configured with the same FLIT format.\n",
-            flit_format_,
-            f->flit_format
-          );
-        }
-        if( f->num_lanes != num_lanes_ ) {
-          out_.fatal(
-            CALL_INFO,
-            -1,
-            "UCIe link config mismatch: local num_lanes=%" PRIu32 " remote num_lanes=%" PRIu32 ". "
-            "Both endpoints must be configured with the same lane count.\n",
-            num_lanes_,
-            f->num_lanes
-          );
-        }
-        if( f->lane_speed_gts != lane_speed_gts_ ) {
-          out_.fatal(
-            CALL_INFO,
-            -1,
-            "UCIe link config mismatch: local lane_speed=%" PRIu32 " remote lane_speed=%" PRIu32 " GT/s. "
-            "Both endpoints must be configured with the same lane speed.\n",
-            lane_speed_gts_,
-            f->lane_speed_gts
-          );
-        }
-        if( f->num_modules != num_modules_ ) {
-          out_.fatal(
-            CALL_INFO,
-            -1,
-            "UCIe link config mismatch: local num_modules=%" PRIu32 " remote num_modules=%" PRIu32 ". "
-            "Both endpoints must be configured with the same number of bonded modules.\n",
-            num_modules_,
-            f->num_modules
-          );
-        }
+      // Physical parameters must be identical on both sides.
+      if( f->flit_format != flit_format_ ) {
+        out_.fatal(
+          CALL_INFO,
+          -1,
+          "UCIe link config mismatch: local flit_format=%" PRId32 " remote flit_format=%" PRId32 ". "
+          "Both endpoints must be configured with the same FLIT format.\n",
+          flit_format_,
+          f->flit_format
+        );
+      }
+      if( f->num_lanes != num_lanes_ ) {
+        out_.fatal(
+          CALL_INFO,
+          -1,
+          "UCIe link config mismatch: local num_lanes=%" PRIu32 " remote num_lanes=%" PRIu32 ". "
+          "Both endpoints must be configured with the same lane count.\n",
+          num_lanes_,
+          f->num_lanes
+        );
+      }
+      if( f->lane_speed_gts != lane_speed_gts_ ) {
+        out_.fatal(
+          CALL_INFO,
+          -1,
+          "UCIe link config mismatch: local lane_speed=%" PRIu32 " remote lane_speed=%" PRIu32 " GT/s. "
+          "Both endpoints must be configured with the same lane speed.\n",
+          lane_speed_gts_,
+          f->lane_speed_gts
+        );
+      }
+      if( f->num_modules != num_modules_ ) {
+        out_.fatal(
+          CALL_INFO,
+          -1,
+          "UCIe link config mismatch: local num_modules=%" PRIu32 " remote num_modules=%" PRIu32 ". "
+          "Both endpoints must be configured with the same number of bonded modules.\n",
+          num_modules_,
+          f->num_modules
+        );
+      }
 
-        // Disable stacks the remote doesn't support
-        for( uint32_t sid = effective_num_stacks_; sid < num_stacks_; sid++ ) {
-          stacks_[sid].enabled = false;
-          out_.verbose(
-            CALL_INFO,
-            1,
-            0,
-            "UCIeInterfaceSN: stack %" PRIu32 " disabled "
-            "(local_num_stacks=%" PRIu32 " remote_num_stacks=%" PRIu32 " effective=%" PRIu32 ")\n",
-            sid,
-            num_stacks_,
-            remote_num_stacks_,
-            effective_num_stacks_
-          );
-        }
-
-        link_init_received_ = true;
+      // Disable stacks the remote doesn't support
+      for( uint32_t sid = effective_num_stacks_; sid < num_stacks_; sid++ ) {
+        stacks_[sid].enabled = false;
         out_.verbose(
           CALL_INFO,
           1,
           0,
-          "UCIe link-level INIT received: remote_id=%" PRId64 " remote_stacks=%" PRIu32 " effective_stacks=%" PRIu32 "\n",
-          remote_id_,
+          "UCIeInterfaceSN: stack %" PRIu32 " disabled "
+          "(local_num_stacks=%" PRIu32 " remote_num_stacks=%" PRIu32 " effective=%" PRIu32 ")\n",
+          sid,
+          num_stacks_,
           remote_num_stacks_,
           effective_num_stacks_
         );
+      }
 
-      } else {
-        // -------------------------------------------------------
-        // Per-stack INIT — negotiate VN count, credits, bw_limit
-        // -------------------------------------------------------
-        uint32_t sid = f->stack_id;  // uint8_t → uint32_t, always valid
-        if( sid >= num_stacks_ ) {
-          out_.fatal(
-            CALL_INFO, 1, "per-stack INIT for unknown stack %" PRIu32 " (have %" PRIu32 ") — ignored\n", sid, num_stacks_
-          );
-        }
-        // Skip stacks the remote doesn't support (may not yet know
-        // effective_num_stacks_ if link-level INIT hasn't arrived).
-        // We'll reprocess if needed, but in practice link-level INIT
-        // arrives first.
-        if( link_init_received_ && sid >= effective_num_stacks_ )
-          break;
+      link_init_received_ = true;
+      out_.verbose(
+        CALL_INFO,
+        1,
+        0,
+        "UCIe link-level INIT received: remote_id=%" PRId64 " remote_stacks=%" PRIu32 " effective_stacks=%" PRIu32 "\n",
+        remote_id_,
+        remote_num_stacks_,
+        effective_num_stacks_
+      );
+      break;
+    }
 
-        if( !stacks_[sid].remote_init_received ) {
-          uint32_t eff_nvns              = std::min( stacks_[sid].num_vns, f->num_vns );
-          stacks_[sid].effective_num_vns = eff_nvns;
-          for( uint32_t ivn = 0; ivn < eff_nvns; ivn++ )
-            stacks_[sid].credits_available[ivn] = f->credits_per_vn;
+    case UCIeFlitBase::Type::STACK_INIT: {
+      auto*    f   = static_cast<UCIeStackInitFlit*>( base );
+      uint32_t sid = f->stack_id;  // uint8_t → uint32_t, always valid
 
-          stacks_[sid].remote_bw_limit      = ( f->bw_limit != 0 );
-          stacks_[sid].effective_bw_limit   = stacks_[sid].local_bw_limit || stacks_[sid].remote_bw_limit;
+      if( sid >= num_stacks_ ) {
+        out_.fatal(
+          CALL_INFO, 1, "per-stack INIT for unknown stack %" PRIu32 " (have %" PRIu32 ") — ignored\n", sid, num_stacks_
+        );
+      }
+      // Skip stacks the remote doesn't support (may not yet know
+      // effective_num_stacks_ if link-level INIT hasn't arrived).
+      if( link_init_received_ && sid >= effective_num_stacks_ )
+        break;
 
-          stacks_[sid].remote_init_received = true;
-          out_.verbose(
-            CALL_INFO,
-            1,
-            0,
-            "UCIe stack INIT received: stack=%" PRIu32 " remote_vns=%" PRIu32 " credits/vn=%" PRIu32 " "
-            "local_bw=%" PRId32 " remote_bw=%" PRId32 " effective_bw=%" PRId32 "\n",
-            sid,
-            f->num_vns,
-            f->credits_per_vn,
-            stacks_[sid].local_bw_limit ? 1 : 0,
-            stacks_[sid].remote_bw_limit ? 1 : 0,
-            stacks_[sid].effective_bw_limit ? 1 : 0
-          );
-        }
+      if( !stacks_[sid].remote_init_received ) {
+        uint32_t eff_nvns              = std::min( stacks_[sid].num_vns, f->num_vns );
+        stacks_[sid].effective_num_vns = eff_nvns;
+        for( uint32_t ivn = 0; ivn < eff_nvns; ivn++ )
+          stacks_[sid].credits_available[ivn] = f->credits_per_vn;
+
+        stacks_[sid].remote_bw_limit      = ( f->bw_limit != 0 );
+        stacks_[sid].effective_bw_limit   = stacks_[sid].local_bw_limit || stacks_[sid].remote_bw_limit;
+
+        stacks_[sid].remote_init_received = true;
+        out_.verbose(
+          CALL_INFO,
+          1,
+          0,
+          "UCIe stack INIT received: stack=%" PRIu32 " remote_vns=%" PRIu32 " credits/vn=%" PRIu32 " "
+          "local_bw=%" PRId32 " remote_bw=%" PRId32 " effective_bw=%" PRId32 "\n",
+          sid,
+          f->num_vns,
+          f->credits_per_vn,
+          stacks_[sid].local_bw_limit ? 1 : 0,
+          stacks_[sid].remote_bw_limit ? 1 : 0,
+          stacks_[sid].effective_bw_limit ? 1 : 0
+        );
       }
       break;
     }
 
-    case UCIeFlitBase::Type::AGREE: {
-      auto* f = static_cast<UCIeAgreeFlit*>( base );
+    case UCIeFlitBase::Type::LINK_AGREE: {
+      auto* f = static_cast<UCIeLinkAgreeFlit*>( base );
 
-      if( f->is_global ) {
-        // -------------------------------------------------------
-        // Link-level AGREE — confirm effective_num_stacks
-        // -------------------------------------------------------
-        if( link_agreed_ )
-          break;
+      if( link_agreed_ )
+        break;
 
-        uint32_t remote_eff = f->effective_num_stacks;
-        if( remote_eff != effective_num_stacks_ ) {
+      uint32_t remote_eff = f->effective_num_stacks;
+      if( remote_eff != effective_num_stacks_ ) {
+        out_.fatal(
+          CALL_INFO,
+          1,
+          "link-level num_stacks agreement mismatch: "
+          "local_effective=%" PRIu32 " remote_agreed=%" PRIu32 " — using conservative (min)\n",
+          effective_num_stacks_,
+          remote_eff
+        );
+        effective_num_stacks_ = std::min( effective_num_stacks_, remote_eff );
+      }
+      link_agreed_ = true;
+      out_.verbose(
+        CALL_INFO, 1, 0, "UCIe link-level AGREE received: effective_num_stacks=%" PRIu32 "\n", effective_num_stacks_
+      );
+      checkInitComplete();
+      break;
+    }
+
+    case UCIeFlitBase::Type::STACK_AGREE: {
+      auto*    f   = static_cast<UCIeStackAgreeFlit*>( base );
+      uint32_t sid = f->stack_id;  // uint8_t → uint32_t, always valid
+
+      if( sid >= num_stacks_ ) {
+        out_.fatal( CALL_INFO, 1, "per-stack AGREE for unknown stack %" PRIu32 "\n", sid );
+      }
+      if( sid >= effective_num_stacks_ )
+        break;
+
+      if( !stacks_[sid].agree_received ) {
+        bool remote_bwl = ( f->effective_bw_limit != 0 );
+        if( remote_bwl != stacks_[sid].effective_bw_limit ) {
           out_.fatal(
             CALL_INFO,
             1,
-            "link-level num_stacks agreement mismatch: "
-            "local_effective=%" PRIu32 " remote_agreed=%" PRIu32 " — using conservative (min)\n",
-            effective_num_stacks_,
-            remote_eff
-          );
-          effective_num_stacks_ = std::min( effective_num_stacks_, remote_eff );
-        }
-        link_agreed_ = true;
-        out_.verbose(
-          CALL_INFO, 1, 0, "UCIe link-level AGREE received: effective_num_stacks=%" PRIu32 "\n", effective_num_stacks_
-        );
-        checkInitComplete();
-
-      } else {
-        // -------------------------------------------------------
-        // Per-stack AGREE — confirm effective bw_limit and VN count
-        // -------------------------------------------------------
-        uint32_t sid = f->stack_id;  // uint8_t → uint32_t, always valid
-        if( sid >= num_stacks_ ) {
-          out_.fatal( CALL_INFO, 1, "per-stack AGREE for unknown stack %" PRIu32 "\n", sid );
-        }
-        if( sid >= effective_num_stacks_ )
-          break;  // disabled stack
-
-        if( !stacks_[sid].agree_received ) {
-          bool remote_bwl = ( f->effective_bw_limit != 0 );
-          if( remote_bwl != stacks_[sid].effective_bw_limit ) {
-            out_.fatal(
-              CALL_INFO,
-              1,
-              "stack %" PRIu32 " bw_limit agreement mismatch: "
-              "local_effective=%" PRId32 " remote_agreed=%" PRId32 "\n",
-              sid,
-              stacks_[sid].effective_bw_limit ? 1 : 0,
-              remote_bwl ? 1 : 0
-            );
-            // stacks_[sid].effective_bw_limit = true;
-          }
-          stacks_[sid].agree_received = true;
-          out_.verbose(
-            CALL_INFO,
-            1,
-            0,
-            "UCIe stack AGREE received: stack=%" PRIu32 " effective_bw_limit=%" PRId32 " "
-            "effective_num_vns=%" PRIu32 "\n",
+            "stack %" PRIu32 " bw_limit agreement mismatch: "
+            "local_effective=%" PRId32 " remote_agreed=%" PRId32 "\n",
             sid,
             stacks_[sid].effective_bw_limit ? 1 : 0,
-            f->effective_num_vns
+            remote_bwl ? 1 : 0
           );
-          checkInitComplete();
         }
+        stacks_[sid].agree_received = true;
+        out_.verbose(
+          CALL_INFO,
+          1,
+          0,
+          "UCIe stack AGREE received: stack=%" PRIu32 " effective_bw_limit=%" PRId32 " "
+          "effective_num_vns=%" PRIu32 "\n",
+          sid,
+          stacks_[sid].effective_bw_limit ? 1 : 0,
+          f->effective_num_vns
+        );
+        checkInitComplete();
       }
       break;
     }
@@ -536,9 +525,9 @@ void UCIeInterfaceSN::init( unsigned int phase ) {
         CALL_INFO,
         7,
         0,
-        "init: untimed DATA FLIT received from %" PRId64 " dest=%" PRId64 " size_bits=%zu; untimed_queue now %zu\n",
-        f->src,
-        f->dest,
+        "init: untimed DATA FLIT received; src=%" PRId64 " dest=%" PRId64 " size_bits=%zu; untimed_queue now %zu\n",
+        f->req ? f->req->src : -1,
+        f->req ? f->req->dest : -1,
         f->req ? f->req->size_in_bits : 0,
         untimed_recv_queue_.size() + 1
       );
@@ -568,7 +557,7 @@ void UCIeInterfaceSN::init( unsigned int phase ) {
       lane_speed_gts_,
       num_modules_
     );
-    auto* link_flit = new UCIeInitFlit( endpoint_id_, -1, num_stacks_, flit_format_, num_lanes_, lane_speed_gts_, num_modules_ );
+    auto* link_flit = new UCIeLinkInitFlit( endpoint_id_, num_stacks_, flit_format_, num_lanes_, lane_speed_gts_, num_modules_ );
     link_->sendUntimedData( link_flit );
 
     for( uint32_t sid = 0; sid < num_stacks_; sid++ ) {
@@ -583,9 +572,7 @@ void UCIeInterfaceSN::init( unsigned int phase ) {
         stacks_[sid].num_credits,
         stacks_[sid].local_bw_limit ? 1 : 0
       );
-      auto* stack_flit = new UCIeInitFlit(
-        endpoint_id_,
-        -1,
+      auto* stack_flit = new UCIeStackInitFlit(
         static_cast<uint8_t>( sid ),
         stacks_[sid].num_vns,
         stacks_[sid].num_credits,
@@ -611,7 +598,7 @@ void UCIeInterfaceSN::init( unsigned int phase ) {
       out_.verbose(
         CALL_INFO, 7, 0, "init phase 1: sending link-level AGREE (effective_stacks=%" PRIu32 ")\n", effective_num_stacks_
       );
-      auto* link_agree = new UCIeAgreeFlit( endpoint_id_, -1, effective_num_stacks_ );
+      auto* link_agree = new UCIeLinkAgreeFlit( effective_num_stacks_ );
       link_->sendUntimedData( link_agree );
 
       for( uint32_t sid = 0; sid < effective_num_stacks_; sid++ ) {
@@ -625,9 +612,7 @@ void UCIeInterfaceSN::init( unsigned int phase ) {
           stacks_[sid].effective_bw_limit ? 1 : 0,
           stacks_[sid].effective_num_vns
         );
-        auto* stack_agree = new UCIeAgreeFlit(
-          endpoint_id_,
-          -1,
+        auto* stack_agree = new UCIeStackAgreeFlit(
           static_cast<uint8_t>( sid ),
           stacks_[sid].effective_bw_limit ? 1u : 0u,
           stacks_[sid].effective_num_vns,
@@ -671,9 +656,9 @@ void UCIeInterfaceSN::complete( unsigned int phase ) {
         CALL_INFO,
         7,
         0,
-        "complete: untimed DATA FLIT received from %" PRId64 " dest=%" PRId64 "; untimed_queue now %zu\n",
-        f->src,
-        f->dest,
+        "complete: untimed DATA FLIT received; src=%" PRId64 " dest=%" PRId64 "; untimed_queue now %zu\n",
+        f->req ? f->req->src : -1,
+        f->req ? f->req->dest : -1,
         untimed_recv_queue_.size() + 1
       );
       untimed_recv_queue_.push_back( f->req );
@@ -795,7 +780,7 @@ void UCIeInterfaceSN::sendUntimedData( Request* req ) {
     untimed_recv_queue_.push_back( req );
     return;
   }
-  auto* f = new UCIeDataFlit( endpoint_id_, req->dest, 0, 0 );
+  auto* f = new UCIeDataFlit( 0, 0 );
   f->req  = req;
   link_->sendUntimedData( f );
 }
@@ -868,7 +853,7 @@ bool UCIeInterfaceSN::tryFlitFromStack( uint32_t sid ) {
     auto now_ns       = getCurrentSimTimeNano();
     auto departure_ns = std::max( now_ns, next_send_time_ns_ );
 
-    auto* f           = new UCIeDataFlit( endpoint_id_, req->dest, static_cast<int>( ivn ), static_cast<uint8_t>( sid ) );
+    auto* f           = new UCIeDataFlit( static_cast<int>( ivn ), static_cast<uint8_t>( sid ) );
     f->req            = req;
     link_->send( departure_ns - now_ns, tc_ns_, f );
     next_send_time_ns_ = departure_ns + flits * ser_delay_ns_;
@@ -901,7 +886,7 @@ bool UCIeInterfaceSN::hasWork( uint32_t sid ) const {
 void UCIeInterfaceSN::sendNop( uint32_t sid ) {
   auto  now_ns       = getCurrentSimTimeNano();
   auto  departure_ns = std::max( now_ns, next_send_time_ns_ );
-  auto* f            = new UCIeNopFlit( endpoint_id_, remote_id_, static_cast<uint8_t>( sid ) );
+  auto* f            = new UCIeNopFlit( static_cast<uint8_t>( sid ) );
   link_->send( departure_ns - now_ns, tc_ns_, f );
   next_send_time_ns_ = departure_ns + ser_delay_ns_;
   last_sent_stack_   = static_cast<int>( sid );
@@ -1037,7 +1022,7 @@ void UCIeInterfaceSN::returnCredits( uint32_t sid, uint32_t ivn ) {
     return;
 
   auto* f = new UCIeCreditFlit(
-    endpoint_id_, remote_id_, stacks_[sid].credits_to_return[ivn], static_cast<int>( ivn ), static_cast<uint8_t>( sid )
+    stacks_[sid].credits_to_return[ivn], static_cast<int>( ivn ), static_cast<uint8_t>( sid )
   );
   stacks_[sid].credits_to_return[ivn] = 0;
 

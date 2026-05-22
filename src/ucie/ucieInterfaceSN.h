@@ -39,8 +39,8 @@ struct StackState {
   bool effective_bw_limit;
 
   // Handshake state
-  bool remote_init_received;  // true once remote's per-stack UCIeInitFlit arrives
-  bool agree_received;        // true once remote's per-stack UCIeAgreeFlit arrives
+  bool remote_init_received;  // true once remote's UCIeStackInitFlit arrives
+  bool agree_received;        // true once remote's UCIeStackAgreeFlit arrives
 
   // enabled: false for stacks whose stack_id >= effective_num_stacks_ (i.e.,
   // the remote side does not support this stack). Disabled stacks are never
@@ -48,7 +48,7 @@ struct StackState {
   bool enabled;
 
   // Effective VN count after negotiation: min(local num_vns, remote num_vns).
-  // Set when the per-stack UCIeInitFlit is received.
+  // Set when the per-stack UCIeStackInitFlit is received.
   uint32_t effective_num_vns;
 
   StackState( int sid, uint32_t nvns, uint32_t creds, bool bw_lim, bool ena = true )
@@ -78,12 +78,12 @@ struct StackState {
 // parameter (e.g., "2,1" → 3 total VNs across 2 stacks).
 //
 // Link initialization (init() phases):
-//   Phase 0: both sides send a UCIeInitFlit (link-level) + one UCIeInitFlit
-//            per stack, advertising physical params, VN counts, credits, and
+//   Phase 0: both sides send a UCIeLinkInitFlit + one UCIeStackInitFlit per
+//            stack, advertising physical params, VN counts, credits, and
 //            per-stack bandwidth limits.
 //   Phase 1: after receiving remote's phase-0 FLITs, each side sends a
-//            UCIeAgreeFlit (link-level) + one UCIeAgreeFlit per effective
-//            stack with the negotiated values.
+//            UCIeLinkAgreeFlit + one UCIeStackAgreeFlit per effective stack
+//            with the negotiated values.
 //   Phase 2: after receiving remote's phase-1 FLITs, initialized_ is set to
 //            true. Parent endpoints may perform their own initialization in
 //            init() at phase >= 2 by checking isNetworkInitialized().
@@ -253,8 +253,8 @@ private:
   // Link initialization state
   // remote_num_stacks_:    num_stacks advertised by remote in link-level INIT
   // effective_num_stacks_: min(num_stacks_, remote_num_stacks_) after negotiation
-  // link_init_received_:   true after remote's link-level UCIeInitFlit processed
-  // link_agreed_:          true after remote's link-level UCIeAgreeFlit processed
+  // link_init_received_:   true after remote's UCIeLinkInitFlit processed
+  // link_agreed_:          true after remote's UCIeLinkAgreeFlit processed
   uint32_t remote_num_stacks_;
   uint32_t effective_num_stacks_;
   bool     link_init_received_;
