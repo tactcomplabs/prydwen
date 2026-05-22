@@ -1,82 +1,29 @@
 #pragma once
-#include "PhysChannelAPI.h"
-#include "sst_tclconfig.h"
-#include "ucieFlit.h"
+#include "ucieAdapterBase.h"
 #include <deque>
-#include <string>
 #include <vector>
 
 namespace SST::Prydwen::UCIe {
 
 // ---------------------------------------------------------------------------
-// Per-stack internal state for UCIePhysChannel.
-// Identical shape to StackState (ucieInterfaceSN.h) except queues hold
-// raw SST::Event* rather than SimpleNetwork::Request*.
-// ---------------------------------------------------------------------------
-struct StackStatePC {
-  int      stack_id;
-  uint32_t num_vns;
-  uint32_t num_credits;  // receive-buffer credits per VN, advertised to remote
-
-  // Per-VN send/receive queues and credit counters
-  std::vector<std::deque<SST::Event*>> send_queues;
-  std::vector<std::deque<SST::Event*>> recv_queues;
-  std::vector<uint32_t>                credits_available;  // send credits granted by remote
-  std::vector<uint32_t>                credits_to_return;  // received FLITs pending ACK
-
-  uint32_t last_vn_sent;  // last inner VN that sent (round-robin within stack)
-
-  // Bandwidth-limit negotiation (UCIe spec §3.1, Enhanced_Multi_Protocol_Enable).
-  bool local_bw_limit;
-  bool remote_bw_limit;
-  bool effective_bw_limit;
-
-  // Handshake state
-  bool remote_init_received;
-  bool agree_received;
-  bool enabled;
-
-  // Effective VN count after negotiation: min(local num_vns, remote num_vns).
-  uint32_t effective_num_vns;
-
-  StackStatePC( int sid, uint32_t nvns, uint32_t creds, bool bw_lim, bool ena = true )
-    : stack_id( sid ), num_vns( nvns ), num_credits( creds ), send_queues( nvns ), recv_queues( nvns ),
-      credits_available( nvns, 0 ), credits_to_return( nvns, 0 ), last_vn_sent( 0 ), local_bw_limit( bw_lim ),
-      remote_bw_limit( false ), effective_bw_limit( bw_lim ), remote_init_received( false ), agree_received( false ),
-      enabled( ena ), effective_num_vns( nvns ) {}
-};
-
-// ---------------------------------------------------------------------------
 // UCIePhysChannel — multi-stack UCIe adapter-layer PhysChannel SubComponent.
 //
-// Implements SST::Prydwen::PhysChannelAPI, making it a drop-in physical-channel
-// replacement for Prydwen.genericPhysChannel. It applies the full UCIe wire
-// protocol — FLIT serialization, credit-based flow control, and the Init/Agree
-// handshake — to raw SST::Event* objects rather than SimpleNetwork::Request*.
+// Inherits all wire-protocol machinery from UCIeAdapterBase<PhysChannelAPI>
+// and supplies the five payload-specific hooks for raw SST::Event* objects.
+// See ucieAdapterBase.h for the shared design.
 //
-// Upper-layer consumers (mordred.mordredNicPC, mordred.rtrPortControlPC) use
-// the PhysChannelAPI send()/recv() interface. Internally the component wraps
-// each event in a UCIePhysDataFlit for wire transport, with credits and NOP
-// FLITs following the same rules as UCIeMultiInterface.
-//
-// Credit model:
-//   Each send() call occupies exactly ONE UCIe FLIT slot (one credit).
-//   Callers must ensure each SST::Event fits within flit_payload_bytes of the
-//   configured FLIT format.  spaceToSend(vn, num_bits) returns true when at
-//   least one credit is available regardless of num_bits; it prints a warning
-//   at verbosity ≥ 2 if num_bits would exceed the FLIT payload.
+// Each send() call occupies exactly ONE UCIe FLIT slot (one credit).
+// Callers must ensure each SST::Event fits within flit_payload_bytes of the
+// configured FLIT format.  spaceToSend(vn, num_bits) returns true when at
+// least one credit is available regardless of num_bits; a warning is printed
+// at verbosity >= 2 if num_bits would exceed the FLIT payload.
 //
 // Port naming:
-//   By default the component uses port "ucie_link" for standalone tests where
-//   two UCIePhysChannel instances are connected directly.  When loaded as a
-//   subcomponent with SHARE_PORTS (e.g. inside mordred.mordredNicPC) set the
-//   parameter port_name to the parent's declared port name (typically "port").
-//
-// Initialization:
-//   Identical 3-phase Init/Agree handshake as UCIeMultiInterface; the parent
-//   may check isNetworkInitialized() in its own init() at phase ≥ 2.
+//   Set the port_name parameter to the parent component's declared port name
+//   when loading this as a subcomponent (e.g. inside mordred.mordredNicPC).
+//   The default "ucie_link" is used for standalone tests.
 // ---------------------------------------------------------------------------
-class UCIePhysChannel : public SST::Prydwen::PhysChannelAPI {
+class UCIePhysChannel : public UCIeAdapterBase<SST::Prydwen::PhysChannelAPI> {
 public:
   SST_ELI_REGISTER_SUBCOMPONENT(
     UCIePhysChannel,
@@ -141,111 +88,23 @@ public:
   // SST::Prydwen::PhysChannelAPI
   bool        send( SST::Event* payload, int vn ) override;
   SST::Event* recv( int vn ) override;
+  bool        requestToReceive( int vn ) override;
+  bool        spaceToSend( int vn, int num_bits ) override;
   void        sendUntimedData( SST::Event* payload ) override;
   SST::Event* recvUntimedData() override;
-  bool        spaceToSend( int vn, int num_bits ) override;
-  bool        requestToReceive( int vn ) override;
-  void        setNotifyOnReceive( HandlerBase* handler ) override;
-  void        setNotifyOnSend( HandlerBase* handler ) override;
-
-  bool isNetworkInitialized() const override { return initialized_; }
-
-  const SST::UnitAlgebra& getLinkBW() const override { return link_bw_; }
-
-  // SST lifecycle
-  void init( unsigned int phase ) override;
-  void complete( unsigned int phase ) override;
-  void setup() override;
-  void finish() override;
 
 private:
-  // Parse comma-separated value strings
-  static std::vector<int>      parseIntList( const std::string& s, int default_val );
-  static std::vector<uint32_t> parseUint32List( const std::string& s, uint32_t default_val );
+  // Typed payload queues — parallel to stacks_[sid], sized in the constructor
+  std::vector<std::vector<std::deque<SST::Event*>>> send_queues_;  // [sid][ivn]
+  std::vector<std::vector<std::deque<SST::Event*>>> recv_queues_;  // [sid][ivn]
+  std::deque<SST::Event*>                           untimed_recv_queue_;
 
-  // Build flat-VN-to-(stack, inner_vn) mapping tables
-  void buildVnMapping();
-
-  // Top-level send dispatcher: at most one DATA (or NOP) FLIT per call
-  void trySend();
-
-  // Try to send one DATA FLIT from stack sid; returns true if dispatched
-  bool tryFlitFromStack( uint32_t sid );
-
-  // True if stack sid has at least one event queued
-  bool hasWork( uint32_t sid ) const;
-
-  // Insert a NOP FLIT for BW-limit alternation
-  void sendNop( uint32_t sid );
-
-  // Return accumulated receive credits for (stack, inner VN)
-  void returnCredits( uint32_t sid, uint32_t ivn );
-
-  // Incoming FLIT handler (timed simulation events)
-  void handleIncoming( SST::Event* ev );
-
-  // Reverse mapping: (stack_id, inner_vn) → external VN index
-  int toExtVn( uint32_t sid, uint32_t ivn ) const;
-
-  // Set initialized_ once all AGREE FLITs have been received
-  void checkInitComplete();
-
-  SST::Output        out_;
-  SST::Link*         link_;
-  SST::UnitAlgebra   link_bw_;
-  SST::TimeConverter tc_ns_;
-
-  int64_t  endpoint_id_;
-  int64_t  remote_id_;
-  uint32_t num_stacks_;
-  uint32_t num_vns_;
-
-  // Physical-layer parameters
-  int      flit_format_;
-  uint32_t flit_total_bytes_;
-  uint32_t flit_payload_bytes_;
-  uint32_t num_modules_;
-  uint32_t num_lanes_;
-  uint32_t lane_speed_gts_;
-
-  // Shared serialization pipeline
-  SST::SimTime_t ser_delay_ns_;
-  SST::SimTime_t credit_ser_delay_ns_;
-  SST::SimTime_t next_send_time_ns_;
-  SST::SimTime_t next_credit_send_time_ns_;
-
-  // Flat VN mapping (indexed by external VN)
-  std::vector<uint32_t>         ext_vn_to_stack_;
-  std::vector<uint32_t>         ext_vn_to_inner_vn_;
-  std::vector<std::vector<int>> inner_to_ext_vn_;
-
-  // Per-stack state
-  std::vector<StackStatePC> stacks_;
-
-  // Arbitration state
-  uint32_t round_robin_idx_;
-  int      last_sent_stack_;
-
-  // Link initialization state
-  uint32_t remote_num_stacks_;
-  uint32_t effective_num_stacks_;
-  bool     link_init_received_;
-  bool     link_agreed_;
-
-  // Untimed receive queue (init/complete phase)
-  std::deque<SST::Event*> untimed_recv_queue_;
-
-  bool initialized_;
-
-  HandlerBase* notify_receive_;
-  HandlerBase* notify_send_;
-
-  SST::Statistics::Statistic<uint64_t>* stat_flits_sent_;
-  SST::Statistics::Statistic<uint64_t>* stat_flits_received_;
-  SST::Statistics::Statistic<uint64_t>* stat_bytes_sent_;
-  SST::Statistics::Statistic<uint64_t>* stat_bytes_received_;
-  SST::Statistics::Statistic<uint64_t>* stat_credit_stalls_;
-  SST::Statistics::Statistic<uint64_t>* stat_nop_flits_sent_;
+  // UCIeAdapterBase hooks
+  bool          hasPayload( uint32_t sid, uint32_t ivn ) const override;
+  void          frontFlitCost( uint32_t sid, uint32_t ivn, uint32_t& out_flits, uint64_t& out_bytes ) const override;
+  UCIeFlitBase* dequeueAndWrap( uint32_t sid, uint32_t ivn ) override;
+  void          deliverData( UCIeFlitBase* flit, uint32_t sid ) override;
+  void          deliverUntimedData( UCIeFlitBase* flit ) override;
 };
 
 }  // namespace SST::Prydwen::UCIe

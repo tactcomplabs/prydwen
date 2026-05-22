@@ -40,6 +40,10 @@ public:
 
   PhysChannelAPI( ComponentId_t id, Params& /*params*/, int /*num_vns*/ ) : SubComponent( id ) {}
 
+  // Single-arg overload used by UCIeAdapterBase<PhysChannelAPI> so the template
+  // base can call SSTBase(id) uniformly regardless of which interface is in use.
+  explicit PhysChannelAPI( ComponentId_t id ) : SubComponent( id ) {}
+
   ~PhysChannelAPI() override                                 = default;
 
   // --- Timed send / receive ---

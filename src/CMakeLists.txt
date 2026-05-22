@@ -13,6 +13,7 @@ set(PrydwenSrcs
     GenericPhysChannel.h
     GenericPhysChannel.cc
     ucie/ucieFlit.h
+    ucie/ucieAdapterBase.h
     ucie/ucieInterfaceSN.h
     ucie/ucieInterfaceSN.cc
     ucie/ucieTestEndpointSN.h
