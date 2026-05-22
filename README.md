@@ -59,7 +59,7 @@ Abstract base class (`SST::Mordred::PhysChannelAPI`) for physical channel subcom
 Defined in `src/PhysChannelAPI.h`. Subcomponent slot API:
 
 ```cpp
-SST_ELI_REGISTER_SUBCOMPONENT_API(SST::Mordred::PhysChannelAPI, int /*num_vns*/)
+SST_ELI_REGISTER_SUBCOMPONENT_API(SST::Prydwen::PhysChannelAPI, int /*num_vns*/)
 ```
 
 Implementations provide: `send()`, `recv()`, `sendUntimedData()`, `recvUntimedData()`,
