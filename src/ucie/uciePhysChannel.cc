@@ -122,6 +122,10 @@ void UCIePhysChannel::frontFlitCost( uint32_t /*sid*/, uint32_t /*ivn*/, uint32_
   out_bytes = flit_payload_bytes_;
 }
 
+uint32_t UCIePhysChannel::getFlitPayloadBytes() const {
+  return flit_payload_bytes_;
+}
+
 UCIeFlitBase* UCIePhysChannel::dequeueAndWrap( uint32_t sid, uint32_t ivn ) {
   auto* payload = send_queues_[sid][ivn].front();
   send_queues_[sid][ivn].pop_front();

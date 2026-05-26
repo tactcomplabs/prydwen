@@ -75,6 +75,11 @@ public:
   virtual bool               isNetworkInitialized() const = 0;
   virtual const UnitAlgebra& getLinkBW() const            = 0;
 
+  // Returns the maximum payload bytes that fit in a single flit.
+  // Returns 0 if this implementation has no flit-size constraint.
+  // Callers that must decompose large payloads should query this before sending.
+  virtual uint32_t getFlitPayloadBytes() const { return 0; }
+
   // --- Serialization ---
 
   PhysChannelAPI() : SubComponent() {}

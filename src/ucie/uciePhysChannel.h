@@ -14,9 +14,12 @@ namespace SST::Prydwen::UCIe {
 //
 // Each send() call occupies exactly ONE UCIe FLIT slot (one credit).
 // Callers must ensure each SST::Event fits within flit_payload_bytes of the
-// configured FLIT format.  spaceToSend(vn, num_bits) returns true when at
-// least one credit is available regardless of num_bits; a warning is printed
-// at verbosity >= 2 if num_bits would exceed the FLIT payload.
+// configured FLIT format.  Use getFlitPayloadBytes() to query this limit;
+// callers that decompose large payloads (e.g. MordredNicPC) should use it
+// as the authoritative flit size rather than maintaining a separate copy.
+// spaceToSend(vn, num_bits) returns true when at least one credit is
+// available regardless of num_bits; a warning is printed at verbosity >= 2
+// if num_bits would exceed the FLIT payload.
 //
 // Port naming:
 //   Set the port_name parameter to the parent component's declared port name
@@ -92,6 +95,7 @@ public:
   bool        spaceToSend( int vn, int num_bits ) override;
   void        sendUntimedData( SST::Event* payload ) override;
   SST::Event* recvUntimedData() override;
+  uint32_t    getFlitPayloadBytes() const override;
 
 private:
   // Typed payload queues — parallel to stacks_[sid], sized in the constructor

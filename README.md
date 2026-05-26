@@ -64,7 +64,11 @@ SST_ELI_REGISTER_SUBCOMPONENT_API(SST::Prydwen::PhysChannelAPI, int /*num_vns*/)
 
 Implementations provide: `send()`, `recv()`, `sendUntimedData()`, `recvUntimedData()`,
 `spaceToSend()`, `requestToReceive()`, `setNotifyOnReceive()`, `isNetworkInitialized()`,
-`getLinkBW()`.
+`getLinkBW()`, `getFlitPayloadBytes()`.
+
+`getFlitPayloadBytes()` returns the maximum payload bytes that fit in a single physical
+flit, allowing callers to decompose large events before calling `send()`. Returns `0` if
+the implementation has no flit-size constraint (the default for non-UCIe implementations).
 
 ---
 
