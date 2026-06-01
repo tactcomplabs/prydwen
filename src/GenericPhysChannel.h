@@ -84,7 +84,9 @@ public:
 
   // --- PhysChannelAPI interface ---
 
-  bool        send( SST::Event* payload, int vn ) override;
+  // GenericPhysChannel forwards all flits (HEAD, BODY, TAIL) transparently
+  // over the raw link.  No fragmentation is performed; desc.flit is sent as-is.
+  bool send( const PhysChannelFlitDescriptor& desc, int vn ) override;
   SST::Event* recv( int vn ) override;
 
   void        sendUntimedData( SST::Event* payload ) override;

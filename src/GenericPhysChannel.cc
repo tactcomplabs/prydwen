@@ -59,8 +59,10 @@ SST::Event* GenericPhysChannel::recvUntimedData() {
 
 // ---- Timed send / receive ----
 
-bool GenericPhysChannel::send( SST::Event* payload, int vn ) {
-  link->send( new PhysChannelLinkEvent( payload, vn ) );
+bool GenericPhysChannel::send( const PhysChannelFlitDescriptor& desc, int vn ) {
+  // GenericPhysChannel forwards all flits (HEAD, BODY, TAIL) directly.
+  // No fragmentation — raw link carries each flit as one message.
+  link->send( new PhysChannelLinkEvent( desc.flit, vn ) );
   return true;
 }
 

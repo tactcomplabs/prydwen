@@ -11,9 +11,30 @@
 #ifndef PRYDWEN_PHYSCHANNEL_API_H
 #define PRYDWEN_PHYSCHANNEL_API_H
 
+#include <functional>
+#include <vector>
+
 #include "sst_tclconfig.h"
 
 namespace SST::Prydwen {
+
+/**
+ * Descriptor passed to PhysChannelAPI::send().
+ *
+ * Carries the logical flit event together with the metadata needed for the
+ * physical channel to fragment (or forward) it correctly.
+ *
+ * Ownership: the PhysChannelAPI implementation takes ownership of
+ * `desc.flit` on every send() call (it will delete it after use).
+ */
+struct PhysChannelFlitDescriptor {
+  SST::Event*                              flit{};               // logical flit / credit / event — OWNED by callee
+  SST::Interfaces::SimpleNetwork::Request* req{};                // non-owning; nullptr for credits
+  uint64_t                                 packet_id{};          // Mordred packet ID (0 for credits)
+  uint32_t                                 packet_size_bits{};   // full logical packet size in bits (0 for credits)
+  bool                                     is_first{ false };    // true only for the HEAD flit of a packet
+  bool                                     is_last{ false };     // true only for the TAIL flit of a packet
+};
 
 /**
  * Abstract base class for Prydwen physical channel subcomponents.
@@ -38,6 +59,13 @@ public:
   template<typename classT, auto funcT, typename dataT = void>
   using Handler2 = SSTHandler2<bool, int, classT, dataT, funcT>;
 
+  // Factory type: given the deserialized HEAD flit event, the total Mordred
+  // flit count (m_count >= 2), and the external VN, returns a vector of
+  // exactly m_count SST::Event* objects (HEAD + BODYs + TAIL).
+  // The PhysChannelAPI implementation calls this on the receive side after
+  // reassembling all physical-layer fragments of one logical message.
+  using FlitFactory = std::function<std::vector<SST::Event*>( SST::Event*, uint32_t, int )>;
+
   PhysChannelAPI( ComponentId_t id, Params& /*params*/, int /*num_vns*/ ) : SubComponent( id ) {}
 
   // Single-arg overload used by UCIeAdapterBase<PhysChannelAPI> so the template
@@ -48,8 +76,12 @@ public:
 
   // --- Timed send / receive ---
 
-  virtual bool        send( SST::Event* payload, int vn )    = 0;
-  virtual SST::Event* recv( int vn )                         = 0;
+  // send() takes ownership of desc.flit on every call.
+  // For HEAD (desc.is_first == true): serialize+fragment the flit.
+  // For BODY/TAIL (desc.is_first == false): may be discarded by implementations
+  //   that reconstruct them on the receive side.
+  virtual bool        send( const PhysChannelFlitDescriptor& desc, int vn ) = 0;
+  virtual SST::Event* recv( int vn )                                         = 0;
 
   // --- Untimed phases (init / complete) ---
 
@@ -63,6 +95,19 @@ public:
   virtual bool spaceToSend( int /*vn*/, int /*num_bits*/ ) { return true; }
 
   virtual bool requestToReceive( int vn )                 = 0;
+
+  // --- Fragmentation support ---
+
+  // Tell the physical channel the logical network flit size (in bits).
+  // Called during setup() so implementations can compute the Mordred
+  // m_count = ceil(packet_size_bits / network_flit_size_bits) on send.
+  // Default: no-op (raw-link channels forward whole flits).
+  virtual void setNetworkFlitSize( uint32_t /*bits*/ ) {}
+
+  // Register the factory function used to synthesize M Mordred flits from
+  // the deserialized HEAD flit on the receive side.
+  // Default: no-op (raw-link channels deliver the event directly).
+  virtual void setFlitFactory( FlitFactory /*factory*/ ) {}
 
   // --- Receive / send notification ---
 

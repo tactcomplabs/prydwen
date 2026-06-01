@@ -5,6 +5,16 @@
 
 namespace SST::Prydwen::UCIe {
 
+// Per-(stack, inner-VN) state for reassembling a multi-fragment message.
+struct ReassemblyState {
+  uint32_t             msg_id{};          // sender-side message ID we're assembling
+  uint32_t             frag_count{};      // total fragments expected
+  uint32_t             m_count{};         // Mordred flits to synthesize (0 = direct)
+  uint32_t             received_frags{};  // how many fragments have arrived so far
+  std::vector<uint8_t> data;              // byte accumulator for the reassembled payload
+  bool                 active{ false };   // true while an assembly is in progress
+};
+
 // ---------------------------------------------------------------------------
 // UCIePhysChannel — multi-stack UCIe adapter-layer PhysChannel SubComponent.
 //
@@ -89,19 +99,31 @@ public:
   ~UCIePhysChannel() override = default;
 
   // SST::Prydwen::PhysChannelAPI
-  bool        send( SST::Event* payload, int vn ) override;
-  SST::Event* recv( int vn ) override;
-  bool        requestToReceive( int vn ) override;
-  bool        spaceToSend( int vn, int num_bits ) override;
+  bool        send( const PhysChannelFlitDescriptor& desc, int ext_vn ) override;
+  SST::Event* recv( int ext_vn ) override;
+  bool        requestToReceive( int ext_vn ) override;
+  bool        spaceToSend( int ext_vn, int num_bits ) override;
   void        sendUntimedData( SST::Event* payload ) override;
   SST::Event* recvUntimedData() override;
   uint32_t    getFlitPayloadBytes() const override;
 
+  void setNetworkFlitSize( uint32_t bits ) override { network_flit_size_ = bits; }
+  void setFlitFactory( FlitFactory factory ) override { flit_factory_ = std::move( factory ); }
+
 private:
-  // Typed payload queues — parallel to stacks_[sid], sized in the constructor
-  std::vector<std::vector<std::deque<SST::Event*>>> send_queues_;  // [sid][ivn]
-  std::vector<std::vector<std::deque<SST::Event*>>> recv_queues_;  // [sid][ivn]
-  std::deque<SST::Event*>                           untimed_recv_queue_;
+  // Send queues hold pre-built UCIePhysFragFlit objects (one per UCIe physical flit).
+  // dequeueAndWrap() pops and returns them directly without further wrapping.
+  std::vector<std::vector<std::deque<UCIePhysFragFlit*>>> send_queues_;  // [sid][ivn]
+  std::vector<std::vector<std::deque<SST::Event*>>>       recv_queues_;  // [sid][ivn]
+  std::deque<SST::Event*>                                 untimed_recv_queue_;
+
+  // Per-VN reassembly state for incoming fragment streams
+  std::vector<std::vector<ReassemblyState>> reassembly_;  // [sid][ivn]
+
+  // Fragmentation parameters (set during transportSetup via PhysChannelAPI hooks)
+  uint32_t    network_flit_size_{ 0 };  // logical Mordred flit width in bits
+  uint32_t    next_msg_id_{ 0 };        // monotonic send-side message counter
+  FlitFactory flit_factory_;            // factory to synthesize M Mordred flits on receive
 
   // UCIeAdapterBase hooks
   bool          hasPayload( uint32_t sid, uint32_t ivn ) const override;
