@@ -174,32 +174,33 @@ public:
 };
 
 // ---------------------------------------------------------------------------
-// UCIePhysFragFlit — one physical-layer fragment of a serialized SST::Event*.
+// UCIePhysFragFlit — one physical-layer fragment of a logical SST::Event*.
 //
-// UCIePhysChannel serializes the HEAD MordredFlit (which carries the full
-// Request* and payload) into a byte buffer, splits it into P chunks that each
-// fit within flit_payload_bytes, and wraps each chunk in one UCIePhysFragFlit.
-// The receiver reassembles all P fragments by msg_id, deserializes the buffer
-// back into a SST::Event*, and calls the registered FlitFactory to recreate
-// the full set of M Mordred flits.
+// UCIePhysChannel computes p_count = ceil(packet_size_bits/8 / flit_payload_bytes)
+// and creates P UCIePhysFragFlit objects per HEAD event.  The HEAD SST::Event*
+// is attached to frag 0 (event_payload); frags 1..P-1 are timing-only tokens
+// whose event_payload is null.  The receiver stores the event from frag 0 and
+// delivers it (via FlitFactory if m_count > 0) once all P frags have arrived.
 //
-// For small events (credits, flits < 240 B) P == 1, so the path reduces to a
-// single-fragment pass-through.  m_count == 0 signals a credit or other event
-// that should be delivered directly without factory synthesis.
+// For small packets (p_count == 1) the path reduces to a single-fragment
+// pass-through.  m_count == 0 signals a credit or other event that should be
+// delivered directly without factory synthesis.
 // ---------------------------------------------------------------------------
 class UCIePhysFragFlit : public UCIeWireFlit {
 public:
-  int         vn{};           // inner VN within the stack
-  uint32_t    msg_id{};       // monotonically-increasing sender-side message ID
-  uint32_t    frag_idx{};     // 0-based index of this fragment within the message
-  uint32_t    frag_count{1};  // total number of fragments that make up this message
-  uint32_t    m_count{};      // Mordred flit count to synthesize (0 = direct deliver)
-  uint64_t    packet_id{};    // Mordred packet_id (passed through to factory)
-  std::vector<uint8_t> data;  // serialized payload bytes for this fragment
+  int         vn{};              // inner VN within the stack
+  uint32_t    msg_id{};          // monotonically-increasing sender-side message ID
+  uint32_t    frag_idx{};        // 0-based index of this fragment within the message
+  uint32_t    frag_count{1};     // total number of fragments that make up this message
+  uint32_t    m_count{};         // Mordred flit count to synthesize (0 = direct deliver)
+  uint64_t    packet_id{};       // Mordred packet_id (passed through to factory)
+  SST::Event* event_payload{};   // owned by frag 0 only; null on frags 1..P-1
 
   UCIePhysFragFlit() : UCIeWireFlit( Type::DATA, 0 ) {}
 
   UCIePhysFragFlit( int vn_, uint8_t sid ) : UCIeWireFlit( Type::DATA, sid ), vn( vn_ ) {}
+
+  ~UCIePhysFragFlit() override { delete event_payload; }
 
   void serialize_order( SST::Core::Serialization::serializer& ser ) override {
     UCIeWireFlit::serialize_order( ser );
@@ -209,7 +210,7 @@ public:
     SST_SER( frag_count );
     SST_SER( m_count );
     SST_SER( packet_id );
-    SST_SER( data );
+    SST_SER( event_payload );
   }
 
   ImplementSerializable( UCIe::UCIePhysFragFlit )

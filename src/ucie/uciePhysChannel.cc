@@ -1,7 +1,5 @@
 #include "uciePhysChannel.h"
 #include <cinttypes>
-#include <sst/core/serialization/serialize.h>
-#include <sst/core/serialization/serializable.h>
 
 using namespace SST::Prydwen::UCIe;
 
@@ -34,7 +32,7 @@ bool UCIePhysChannel::send( const PhysChannelFlitDescriptor& desc, int ext_vn ) 
   uint32_t ivn  = ext_vn_to_inner_vn_[uevn];
 
   // Non-HEAD flits (BODY, TAIL) are discarded here; the receive side
-  // reconstructs them via the FlitFactory from the serialized HEAD.
+  // reconstructs them via the FlitFactory from the HEAD event.
   if( !desc.is_first ) {
     delete desc.flit;
     return true;
@@ -42,28 +40,24 @@ bool UCIePhysChannel::send( const PhysChannelFlitDescriptor& desc, int ext_vn ) 
 
   // --- HEAD (or single-event, e.g. MordredCreditEvent) ---
 
-  // Serialize the flit/event to a byte buffer in two passes (size then pack).
-  SST::Core::Serialization::serializer ser;
-  ser.start_sizing();
-  {
-    SST::Event* ev = desc.flit;
-    SST::Core::Serialization::sst_ser_object( ser, ev, SST::SerOption::none, "" );
-  }
-  const size_t total_bytes = ser.size();
+  // Compute the number of UCIe physical flit slots needed from the logical
+  // packet data size.  Credits and other zero-size events occupy one slot.
+  const uint32_t data_bytes = ( desc.packet_size_bits + 7 ) / 8;
+  const uint32_t p_count    = ( data_bytes == 0 )
+                              ? 1u
+                              : ( data_bytes + flit_payload_bytes_ - 1 ) / flit_payload_bytes_;
 
-  std::vector<uint8_t> buf( total_bytes );
-  ser.start_packing( reinterpret_cast<char*>( buf.data() ), total_bytes );
-  {
-    SST::Event* ev = desc.flit;
-    SST::Core::Serialization::sst_ser_object( ser, ev, SST::SerOption::none, "" );
+  if( desc.packet_size_bits == 0 && desc.packet_id != 0 ) {
+    out_.output(
+      CALL_INFO,
+      "[WARNING] send: HEAD flit with packet_id=%" PRIu64 " has packet_size_bits=0; "
+      "p_count forced to 1 — caller may have forgotten to set packet_size_bits.\n",
+      desc.packet_id
+    );
   }
-  delete desc.flit;  // callee owns the flit; original is no longer needed
-
-  // Number of UCIe physical flits needed to carry the serialized bytes
-  const uint32_t p_count = static_cast<uint32_t>( ( total_bytes + flit_payload_bytes_ - 1 ) / flit_payload_bytes_ );
 
   // Mordred flit count to synthesize on the receive side.
-  // 0 means "deliver the deserialized event directly" (used for credit events).
+  // 0 means "deliver the event directly" (used for credit events).
   uint32_t m_count = 0;
   if( network_flit_size_ > 0 && desc.packet_size_bits > 0 ) {
     m_count = ( desc.packet_size_bits + network_flit_size_ - 1 ) / network_flit_size_;
@@ -72,29 +66,22 @@ bool UCIePhysChannel::send( const PhysChannelFlitDescriptor& desc, int ext_vn ) 
   }
 
   out_.verbose(
-    CALL_INFO,
-    7,
-    0,
-    "send: ext_vn=%d total_bytes=%zu p_count=%" PRIu32 " m_count=%" PRIu32 "\n",
-    ext_vn,
-    total_bytes,
-    p_count,
-    m_count
+    CALL_INFO, 7, 0,
+    "send: ext_vn=%d data_bytes=%" PRIu32 " p_count=%" PRIu32 " m_count=%" PRIu32 "\n",
+    ext_vn, data_bytes, p_count, m_count
   );
 
-  // Create P UCIePhysFragFlit objects and push them to the send queue.
+  // Create P UCIePhysFragFlit objects.  The HEAD event is attached to frag 0;
+  // frags 1..P-1 are timing-only tokens (event_payload == nullptr).
   const uint32_t msg_id = next_msg_id_++;
   for( uint32_t p = 0; p < p_count; p++ ) {
-    auto* frag       = new UCIePhysFragFlit( static_cast<int>( ivn ), static_cast<uint8_t>( sid ) );
-    frag->msg_id     = msg_id;
-    frag->frag_idx   = p;
-    frag->frag_count = p_count;
-    frag->m_count    = m_count;
-    frag->packet_id  = desc.packet_id;
-
-    const size_t offset = static_cast<size_t>( p ) * flit_payload_bytes_;
-    const size_t len    = std::min( static_cast<size_t>( flit_payload_bytes_ ), total_bytes - offset );
-    frag->data.assign( buf.data() + offset, buf.data() + offset + len );
+    auto* frag           = new UCIePhysFragFlit( static_cast<int>( ivn ), static_cast<uint8_t>( sid ) );
+    frag->msg_id         = msg_id;
+    frag->frag_idx       = p;
+    frag->frag_count     = p_count;
+    frag->m_count        = m_count;
+    frag->packet_id      = desc.packet_id;
+    frag->event_payload  = ( p == 0 ) ? desc.flit : nullptr;
 
     send_queues_[sid][ivn].push_back( frag );
   }
@@ -223,14 +210,13 @@ void UCIePhysChannel::deliverData( UCIeFlitBase* flit, uint32_t sid ) {
   // --- Reassembly ---
   auto& rs = reassembly_[sid][uivn];
   if( !rs.active ) {
-    // First fragment of a new message — initialize the assembly buffer.
+    // First fragment of a new message — initialize reassembly state.
     rs.msg_id         = f->msg_id;
     rs.frag_count     = f->frag_count;
     rs.m_count        = f->m_count;
     rs.received_frags = 0;
-    rs.data.clear();
-    rs.data.reserve( static_cast<size_t>( flit_payload_bytes_ ) * f->frag_count );
-    rs.active = true;
+    rs.head_event     = nullptr;
+    rs.active         = true;
   }
 
   if( f->msg_id != rs.msg_id ) {
@@ -243,22 +229,29 @@ void UCIePhysChannel::deliverData( UCIeFlitBase* flit, uint32_t sid ) {
     return;
   }
 
-  rs.data.insert( rs.data.end(), f->data.begin(), f->data.end() );
+  // Frag 0 carries the HEAD SST::Event*; transfer ownership to the reassembly state.
+  if( f->frag_idx == 0 ) {
+    rs.head_event     = f->event_payload;
+    f->event_payload  = nullptr;  // prevent destructor double-free
+  }
+
   rs.received_frags++;
 
   if( rs.received_frags < rs.frag_count )
-    return;  // Still waiting for more fragments
+    return;  // Still waiting for more fragments.
+             // Simulation assumption: the logical layer is not notified until
+             // ALL fragments have arrived (bulk delivery).  Real UCIe hardware
+             // can begin forwarding to the protocol layer as soon as the first
+             // flit lands.  See UCIePhysChannel class doc for details.
 
-  // --- All fragments received: deserialize and deliver ---
+  // --- All fragments received: deliver ---
   rs.active = false;
 
-  SST::Core::Serialization::serializer deser;
-  deser.start_unpacking( reinterpret_cast<char*>( rs.data.data() ), rs.data.size() );
-  SST::Event* head_event = nullptr;
-  SST::Core::Serialization::sst_ser_object( deser, head_event, SST::SerOption::none, "" );
+  SST::Event* head_event = rs.head_event;
+  rs.head_event          = nullptr;
 
   if( !head_event ) {
-    out_.fatal( CALL_INFO, -1, "UCIePhysChannel: deserialization produced null event\n" );
+    out_.fatal( CALL_INFO, -1, "UCIePhysChannel: frag 0 carried a null event_payload\n" );
     return;
   }
 

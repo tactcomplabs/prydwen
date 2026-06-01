@@ -7,12 +7,12 @@ namespace SST::Prydwen::UCIe {
 
 // Per-(stack, inner-VN) state for reassembling a multi-fragment message.
 struct ReassemblyState {
-  uint32_t             msg_id{};          // sender-side message ID we're assembling
-  uint32_t             frag_count{};      // total fragments expected
-  uint32_t             m_count{};         // Mordred flits to synthesize (0 = direct)
-  uint32_t             received_frags{};  // how many fragments have arrived so far
-  std::vector<uint8_t> data;              // byte accumulator for the reassembled payload
-  bool                 active{ false };   // true while an assembly is in progress
+  uint32_t    msg_id{};          // sender-side message ID we're assembling
+  uint32_t    frag_count{};      // total fragments expected
+  uint32_t    m_count{};         // Mordred flits to synthesize (0 = direct)
+  uint32_t    received_frags{};  // how many fragments have arrived so far
+  SST::Event* head_event{};      // HEAD SST::Event* received on frag 0; owned until delivery
+  bool        active{ false };   // true while an assembly is in progress
 };
 
 // ---------------------------------------------------------------------------
@@ -22,14 +22,33 @@ struct ReassemblyState {
 // and supplies the five payload-specific hooks for raw SST::Event* objects.
 // See ucieAdapterBase.h for the shared design.
 //
-// Each send() call occupies exactly ONE UCIe FLIT slot (one credit).
-// Callers must ensure each SST::Event fits within flit_payload_bytes of the
-// configured FLIT format.  Use getFlitPayloadBytes() to query this limit;
-// callers that decompose large payloads (e.g. MordredNicPC) should use it
-// as the authoritative flit size rather than maintaining a separate copy.
-// spaceToSend(vn, num_bits) returns true when at least one credit is
-// available regardless of num_bits; a warning is printed at verbosity >= 2
-// if num_bits would exceed the FLIT payload.
+// Fragmentation model
+// -------------------
+// A HEAD SST::Event* is carried on frag 0 of a P-fragment message; frags
+// 1..P-1 are timing-only tokens.  The logical layer (notify_receive_ callback
+// and recv_queues_) is not updated until ALL P fragments have arrived.
+//
+// Simulation assumption: real UCIe hardware can begin forwarding to the
+// protocol layer as soon as the first flit lands (streaming).  This model
+// uses bulk delivery instead — the logical layer sees all M Mordred flits
+// appear simultaneously at time T = link_latency + P*ser_delay_ns.  The
+// timing is correct; only the streaming behaviour is absent.  This means the
+// model is pessimistic for pipelined receivers that could overlap header
+// decode with body reception.
+//
+// Credit / buffer sizing
+// ----------------------
+// Credits are returned one-per-fragment as each physical flit arrives, so
+// num_credits >= 1 is sufficient to avoid deadlock even for multi-fragment
+// packets.  However, for full pipeline throughput across a P-fragment packet,
+// the sender must be able to keep all P slots in-flight simultaneously:
+//
+//   recommended num_credits >= ceil(max_packet_bytes / flit_payload_bytes)
+//
+// where max_packet_bytes is the largest logical packet the upper layer will
+// ever send.  With fewer credits the sender stalls mid-packet waiting for
+// each slot's credit to return before it can dispatch the next fragment,
+// reducing effective throughput.
 //
 // Port naming:
 //   Set the port_name parameter to the parent component's declared port name
