@@ -26,6 +26,9 @@ Makefile
 # UCIe spec PDFs (large, reference-only)
 *.pdf
 
+# Test run statistics output
+stats.*.csv
+
 # Scratch / backup files
 *.origClaude
 
