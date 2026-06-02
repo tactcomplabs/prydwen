@@ -66,6 +66,16 @@ Implementations provide: `send()`, `recv()`, `sendUntimedData()`, `recvUntimedDa
 `spaceToSend()`, `requestToReceive()`, `setNotifyOnReceive()`, `isNetworkInitialized()`,
 `getLinkBW()`, `getFlitPayloadBytes()`.
 
+**Lifecycle forwarding requirement.** SST does not automatically propagate `init()`,
+`setup()`, `complete()`, or `finish()` to SubComponents loaded with
+`ComponentInfo::SHARE_NONE`. Any parent component that loads a `SimpleNetwork`
+subcomponent (e.g. `mordredNicPC`) with `SHARE_NONE` **must** explicitly forward all
+four lifecycle calls to the subcomponent in its own overrides. If `init()` is not
+forwarded, `uciePhysChannel` never runs its UCIe handshake, the link stays
+uninitialized, and mordred's credit exchange silently fails. `mordred.mordredTestEP`
+and `merlin.test_nic` both forward all four calls correctly and serve as reference
+implementations.
+
 `getFlitPayloadBytes()` returns the maximum payload bytes that fit in a single physical
 flit, allowing callers to decompose large events before calling `send()`. Returns `0` if
 the implementation has no flit-size constraint (the default for non-UCIe implementations).
@@ -152,13 +162,7 @@ require the `mordred` library.
 | `test_ucie_merlin_nic.py`                | Single-stack with `merlin.test_nic`                                       |
 | `test_ucie_physch_basic.py`              | 2-router Mordred mesh with `UCIePhysChannel` links                        |
 | `test_ucie_physch_3x3.py`               | 3×3 Mordred mesh, 18 endpoints, `UCIePhysChannel`                         |
-
-The following test is present in `tests/` but **excluded from `CMakeLists.txt`**
-because it is expected to fail with current infrastructure:
-
-| Test script                        | Status | Reason                                                                 |
-|------------------------------------|--------|------------------------------------------------------------------------|
-| `test_ucie_physch_multistack.py`   | ⚠ gap  | `mordredNicPC`/`rtrPortControlPC` request `num_vns=1`; multi-stack `UCIePhysChannel` (`total_vns=2`) requires a custom `PhysChannelAPI` test endpoint |
+| `test_ucie_physch_multistack.py`         | 2-router Mordred mesh, `num_stacks=2`; uses `mordred.mordredTestEP`        |
 
 ---
 

@@ -22,6 +22,7 @@ set(UCIE_SST_TEST_SRCS
     test_ucie_single_stack_basic.py
     test_ucie_physch_basic.py
     test_ucie_physch_3x3.py
+    test_ucie_physch_multistack.py
 )
 
 set(passRegex "Simulation is complete")

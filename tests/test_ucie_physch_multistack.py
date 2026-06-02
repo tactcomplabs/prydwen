@@ -7,25 +7,27 @@ arbitration path in UCIeAdapterBase::trySend() for the PhysChannelAPI
 concrete type, which is not covered by test_ucie_physch_basic.py or
 test_ucie_physch_3x3.py (both use num_stacks=1).
 
-NOTE: This test is expected to fail with the current mordred infrastructure.
-mordred.mordredNicPC and mordred.rtrPortControlPC each request num_vns=1 when
-loading a PhysChannel subcomponent.  UCIePhysChannel with num_stacks=2 and
-num_vns_per_stack="1,1" sums to total_vns=2, which mismatches the parent's
-num_vns=1 request and triggers a fatal error:
+Uses mordred.mordredTestEP (num_vns=2) instead of merlin.test_nic.
+merlin.test_nic and merlin.trafficgen both hardcode num_vns=1 when loading
+their networkIF subcomponent (trafficgen's num_vns parameter is documented
+but its value is ignored in the implementation).  With num_vns=1 the parent
+requests total_vns=1, which mismatches num_vns_per_stack="1,1" (total=2).
+mordredTestEP passes its num_vns parameter to the networkIF loader, so
+setting num_vns=2 satisfies the uciePhysChannel constraint.
 
-  "num_vns_per_stack sums to 2 but parent requested 1 VNs"
-
-Testing multi-stack UCIePhysChannel requires either:
-  (a) a custom PhysChannelAPI test endpoint that requests num_vns=2, or
-  (b) a mordred component variant that supports multi-VN PhysChannel.
-
-This test is included to document the gap and serve as a starting point
-once such a component exists.
+Implementation note — lifecycle forwarding:
+  SST does not auto-propagate init()/setup()/complete()/finish() to
+  SubComponents loaded with SHARE_NONE.  Any component that loads a
+  SimpleNetwork subcomponent with SHARE_NONE must explicitly forward all
+  four lifecycle calls to link_control in its own overrides.
+  mordredTestEP does this; merlin.test_nic and merlin.trafficgen do too.
+  A component that omits these overrides will silently fail to initialize
+  the physical channel, causing the UCIe handshake to never run.
 
 Topology:
 
-  [testnic_ep_0]                              [testnic_ep_1]
-       |                                           |
+  [mordredTestEP_0]                              [mordredTestEP_1]
+       |  (num_vns=2)                                  |  (num_vns=2)
   mordredNicPC                               mordredNicPC
        |  port_iface                              |  port_iface
   UCIePhysChannel (stacks=2)              UCIePhysChannel (stacks=2)
@@ -34,6 +36,7 @@ Topology:
        | port4                                    | port4
   rtr_0_0 ---UCIePhysChannel---[rtr_link]---UCIePhysChannel--- rtr_1_0
   (id=0) port1 (rtrPortControlPC)        (rtrPortControlPC) port3 (id=1)
+  (num_vns=2)                                              (num_vns=2)
 
 Run:  sst tests/test_ucie_physch_multistack.py
 """
@@ -42,6 +45,8 @@ import sst
 from sst import UnitAlgebra
 
 testname = "test_ucie_physch_multistack"
+
+sst.setProgramOption("stop-at", "10us")
 
 # ---------------------------------------------------------------------------
 # Simulation parameters
@@ -52,11 +57,11 @@ link_latency = UnitAlgebra(0.8) * clk_pd
 flit_size    = UnitAlgebra("64b")   # 8-byte mordred flit
 
 # UCIe physical-layer settings — two stacks, 1 VN per stack (total_vns=2).
-# mordred requests num_vns=1, so this will trigger a fatal error; see docstring.
+# Requires num_vns=2 in both the router and the endpoint (mordredTestEP).
 UCIeParams = {
     "link_latency"         : "2ns",
     "num_stacks"           : 2,
-    "num_vns_per_stack"    : "1,1",   # total_vns=2; parent expects 1 → fatal
+    "num_vns_per_stack"    : "1,1",   # total_vns=2; matches num_vns=2 in router/endpoint
     "credits_per_vn"       : "32",
     "flit_format"          : 5,
     "num_modules"          : 1,
@@ -64,7 +69,7 @@ UCIeParams = {
     "lane_speed_gts"       : 32,
     "multi_protocol_mode"  : "enhanced",
     "bw_limit_per_stack"   : "0,0",
-    "verbose"              : 1,
+    "verbose"              : 0,
 }
 
 PortControlPCParams = {
@@ -78,7 +83,7 @@ FixedRtrParams = {
     "verbose"         : 0,
     "clock"           : clk,
     "num_vcs"         : 1,
-    "num_vns"         : 1,
+    "num_vns"         : 2,   # must match total_vns from num_vns_per_stack
     "flit_size"       : flit_size,
     "input_buf_size"  : UnitAlgebra(16) * flit_size,
     "output_buf_size" : UnitAlgebra(1)  * flit_size,
@@ -136,13 +141,15 @@ ucie_rtr0_local = pc_rtr0_local.setSubComponent("port_iface", "prydwen.uciePhysC
 ucie_rtr0_local.addParams(UCIeParams)
 ucie_rtr0_local.addParams({"port_name": "port4", "endpoint_id": 20})
 
-ep0 = sst.Component("testnic_ep_0", "merlin.test_nic")
+ep0 = sst.Component("ep_0", "mordred.mordredTestEP")
 ep0.addParams({
     "id"           : 0,
     "num_peers"    : 2,
+    "num_vns"      : 2,
     "num_messages" : 10,
     "message_size" : "32B",
-    "send_untimed_broadcast" : "false",
+    "clock"        : clk,
+    "verbose"      : 0,
 })
 ep0_iface = ep0.setSubComponent("networkIF", "mordred.mordredNicPC")
 ep0_iface.addParams(MordredNicPCParams)
@@ -163,13 +170,15 @@ ucie_rtr1_local = pc_rtr1_local.setSubComponent("port_iface", "prydwen.uciePhysC
 ucie_rtr1_local.addParams(UCIeParams)
 ucie_rtr1_local.addParams({"port_name": "port4", "endpoint_id": 21})
 
-ep1 = sst.Component("testnic_ep_1", "merlin.test_nic")
+ep1 = sst.Component("ep_1", "mordred.mordredTestEP")
 ep1.addParams({
     "id"           : 1,
     "num_peers"    : 2,
+    "num_vns"      : 2,
     "num_messages" : 10,
     "message_size" : "32B",
-    "send_untimed_broadcast" : "false",
+    "clock"        : clk,
+    "verbose"      : 0,
 })
 ep1_iface = ep1.setSubComponent("networkIF", "mordred.mordredNicPC")
 ep1_iface.addParams(MordredNicPCParams)
