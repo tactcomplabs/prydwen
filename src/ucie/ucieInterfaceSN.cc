@@ -161,8 +161,16 @@ void UCIeInterfaceSN::deliverData( UCIeFlitBase* flit, uint32_t sid ) {
   stat_bytes_received_->addData( f->req ? ( f->req->size_in_bits + 7 ) / 8 : 0 );
 
   recv_queues_[sid][uivn].push_back( f->req );
+
+  // Return credits matching what the sender deducted: ceil(size_bytes / flit_payload_bytes).
+  // Returning 1 per message regardless of size would slowly drain the credit pool when
+  // messages span multiple UCIe payload slots, eventually leaving the sender permanently stuck.
+  const uint64_t msg_bytes = f->req ? ( f->req->size_in_bits + 7 ) / 8 : 0;
+  const uint32_t flit_cost = msg_bytes == 0
+                             ? 1u
+                             : static_cast<uint32_t>( ( msg_bytes + flit_payload_bytes_ - 1 ) / flit_payload_bytes_ );
   f->req = nullptr;
-  stacks_[sid].credits_to_return[uivn]++;
+  stacks_[sid].credits_to_return[uivn] += flit_cost;
 
   if( recv_queues_[sid][uivn].size() > stacks_[sid].num_credits ) {
     out_.fatal(

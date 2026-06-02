@@ -12,6 +12,8 @@ set(UCIE_SST_TEST_SRCS
     test_ucie_multistack.py
     test_ucie_enhanced_bw_limit_01.py
     test_ucie_enhanced_bw_limit_10.py
+    test_ucie_enhanced_bw_asymmetric_neg.py
+    test_ucie_large_message.py
     test_ucie_merlin_nic.py
     test_ucie_physch_basic.py
     test_ucie_physch_3x3.py
