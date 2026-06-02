@@ -113,6 +113,14 @@ handshake — to raw `SST::Event*` objects. Acts as a drop-in replacement for
 An `SST::Interfaces::SimpleNetwork` subcomponent that carries multiple virtual networks
 over a UCIe link using FLIT multiplexing. For multi-endpoint topologies.
 
+**Credit accounting for large messages.** Each `send()` call deducts
+`ceil(size_bytes / flit_payload_bytes)` credits from the sender's available pool.
+The receiver returns the same number of credits upon receipt so the pool remains
+balanced. Messages that fit within a single flit slot cost 1 credit; messages
+larger than `flit_payload_bytes` (e.g. > 240 B for format 5) cost multiple credits
+but are still transmitted as a single wire event. `credits_per_vn` must be large
+enough to keep the desired number of large messages in-flight simultaneously.
+
 ---
 
 ### `prydwen.ucieTestEndpointSN`
@@ -128,15 +136,29 @@ Tests live in `tests/` and are run via `make test` from the build directory. All
 require the `prydwen` library to be registered in SST; the physch tests additionally
 require the `mordred` library.
 
-| Test script                          | Description                                              |
-|--------------------------------------|----------------------------------------------------------|
-| `test_ucie_static.py`                | Static NOP-insertion mode                                |
-| `test_ucie_multistack.py`            | 2-stack point-to-point via `ucieTestEndpointSN`           |
-| `test_ucie_enhanced_bw_limit_01.py`  | Asymmetric BW limit: stack 1 limited                     |
-| `test_ucie_enhanced_bw_limit_10.py`  | Asymmetric BW limit: stack 0 limited                     |
-| `test_ucie_merlin_nic.py`            | Single-stack with `merlin.test_nic`                      |
-| `test_ucie_physch_basic.py`          | 2-router Mordred mesh with `UCIePhysChannel` links       |
-| `test_ucie_physch_3x3.py`            | 3×3 Mordred mesh, 18 endpoints, `UCIePhysChannel`        |
+| Test script                              | Description                                                               |
+|------------------------------------------|---------------------------------------------------------------------------|
+| `test_ucie_single_stack_basic.py`        | Minimal single-stack smoke test, `ucieTestEndpointSN` driver              |
+| `test_ucie_static.py`                    | Static (`Multi_Protocol_Enable`) NOP-insertion mode                       |
+| `test_ucie_multistack.py`                | 2-stack point-to-point, `ucieTestEndpointSN`, enhanced mode               |
+| `test_ucie_enhanced_bw_limit_01.py`      | Enhanced mode BW limit `"0,1"`: stack 1 limited                           |
+| `test_ucie_enhanced_bw_limit_10.py`      | Enhanced mode BW limit `"1,0"`: stack 0 limited                           |
+| `test_ucie_enhanced_bw_limit_11.py`      | Enhanced mode BW limit `"1,1"`: both stacks limited                       |
+| `test_ucie_enhanced_bw_asymmetric_neg.py`| Asymmetric OR negotiation: endpoints advertise opposite per-stack limits  |
+| `test_ucie_large_message.py`             | Messages > `flit_payload_bytes`; exercises multi-credit deduction/return  |
+| `test_ucie_loopback.py`                  | Self-addressed sends; no wire traffic, credits not consumed               |
+| `test_ucie_flit_format2.py`              | FLIT format 2 (68B wire / 64B payload) at 16 GT/s                        |
+| `test_ucie_multimodule.py`               | `num_modules=2` bonded; verifies BW and serialization-delay scaling       |
+| `test_ucie_merlin_nic.py`                | Single-stack with `merlin.test_nic`                                       |
+| `test_ucie_physch_basic.py`              | 2-router Mordred mesh with `UCIePhysChannel` links                        |
+| `test_ucie_physch_3x3.py`               | 3×3 Mordred mesh, 18 endpoints, `UCIePhysChannel`                         |
+
+The following test is present in `tests/` but **excluded from `CMakeLists.txt`**
+because it is expected to fail with current infrastructure:
+
+| Test script                        | Status | Reason                                                                 |
+|------------------------------------|--------|------------------------------------------------------------------------|
+| `test_ucie_physch_multistack.py`   | ⚠ gap  | `mordredNicPC`/`rtrPortControlPC` request `num_vns=1`; multi-stack `UCIePhysChannel` (`total_vns=2`) requires a custom `PhysChannelAPI` test endpoint |
 
 ---
 
