@@ -1,8 +1,14 @@
 # Prydwen - SST Physical Channel Library
 
-Prydwen is the physical channel library for SST-based NoC simulations. It provides the
+Prydwen is a physical channel library for SST-based simulations. It provides the
 pluggable transport layer used by [Mordred](../mordred) routers and NICs, allowing the
 physical link implementation to be swapped without modifying routing or flow-control logic.
+
+An abstract subcomponent API and generic implementation allow for other networking libraries
+(for example, merlin) to eventually be expanded to use this library.
+
+While the only physical transport layer implemented today is UCIe, the model is expandable to 
+other protocols.
 
 Prydwen registers a **single SST element library** (`prydwen`) containing all components.
 UCIe-specific components follow the naming convention `prydwen.ucie<Thing>`:
@@ -35,8 +41,21 @@ make install
 make test
 ```
 
-Prydwen **must be built and registered before Mordred** — Mordred's build system
-references `prydwen/src/` for the `PhysChannelAPI.h` header.
+If using Mordred with Prydwen (default case, but not required), Prydwen **must be built 
+and registered first** — Mordred's build system references `prydwen/src/` for the
+`PhysChannelAPI.h` header.
+
+---
+
+## Relationship to Mordred
+
+`PhysChannelAPI` and `GenericPhysChannel` originated in the Mordred repo and were
+moved here to separate the physical transport layer from the NoC logic. Mordred's
+`MordredNicPC` and `RtrPortControlPC` components still use `PhysChannelAPI` but now
+find the header via Mordred's `PRYDWEN_SRC_DIR` CMake variable (see
+`mordred/src/CMakeLists.txt`).
+
+When writing Mordred simulation scripts, use `prydwen.genericPhysChannel` for the raw-link transport.
 
 ---
 
@@ -45,9 +64,11 @@ references `prydwen/src/` for the `PhysChannelAPI.h` header.
 ```
 src/             PhysChannelAPI + GenericPhysChannel
 src/ucie/        UCIe specialization (compiled into the same prydwen library)
-tests/           SST Python test scripts for the UCIe components
+tests/           SST Python test scripts
 scripts/         SST version-detection helper scripts
 ```
+
+Each transport layer should have a separate folder in `src`.
 
 ---
 
@@ -55,7 +76,7 @@ scripts/         SST version-detection helper scripts
 
 ### `PhysChannelAPI` (abstract)
 
-Abstract base class (`SST::Mordred::PhysChannelAPI`) for physical channel subcomponents.
+Abstract base class (`SST::Prydwen::PhysChannelAPI`) for physical channel subcomponents.
 Defined in `src/PhysChannelAPI.h`. Subcomponent slot API:
 
 ```cpp
@@ -163,19 +184,6 @@ require the `mordred` library.
 | `test_ucie_physch_basic.py`              | 2-router Mordred mesh with `UCIePhysChannel` links                        |
 | `test_ucie_physch_3x3.py`               | 3×3 Mordred mesh, 18 endpoints, `UCIePhysChannel`                         |
 | `test_ucie_physch_multistack.py`         | 2-router Mordred mesh, `num_stacks=2`; uses `mordred.mordredTestEP`        |
-
----
-
-## Relationship to Mordred
-
-`PhysChannelAPI` and `GenericPhysChannel` originated in the Mordred repo and were
-moved here to separate the physical transport layer from the NoC logic. Mordred's
-`MordredNicPC` and `RtrPortControlPC` components still use `PhysChannelAPI` but now
-find the header via Mordred's `PRYDWEN_SRC_DIR` CMake variable (see
-`mordred/src/CMakeLists.txt`).
-
-When writing Mordred simulation scripts, use `prydwen.genericPhysChannel` (not
-`mordred.genericPhysChannel`, which no longer exists) for the raw-link transport.
 
 ---
 
