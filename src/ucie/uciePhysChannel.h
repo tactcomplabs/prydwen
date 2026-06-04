@@ -32,7 +32,7 @@ struct ReassemblyState {
 // protocol layer as soon as the first flit lands (streaming).  This model
 // uses bulk delivery instead — the logical layer sees all M Mordred flits
 // appear simultaneously at time T = link_latency + P*ser_delay_ns.  The
-// timing is correct; only the streaming behaviour is absent.  This means the
+// timing is correct; only the streaming behavior is absent.  This means the
 // model is pessimistic for pipelined receivers that could overlap header
 // decode with body reception.
 //

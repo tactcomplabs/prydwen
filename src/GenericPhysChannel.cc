@@ -20,7 +20,7 @@ using namespace SST::Prydwen;
 GenericPhysChannel::GenericPhysChannel( ComponentId_t id, Params& params, int num_vns )
   : PhysChannelAPI( id, params, num_vns ), numVns( num_vns ) {
   const auto verbosity = params.find<uint32_t>( "verbose", 0 );
-  output               = new Output( "GenericPhysChannel[" + getName() + ":@p:@t]: ", verbosity, 0, Output::STDOUT );
+  output               = new Output( "GenericPhysChannel[[" + getName() + "]:@p:@t]: ", verbosity, 0, Output::STDOUT );
 
   portName             = params.find<std::string>( "port_name", "port" );
 
@@ -96,6 +96,8 @@ void GenericPhysChannel::handleIncoming( SST::Event* ev ) {
 
   recvQueues.at( static_cast<size_t>( vn ) ).push( payload );
 
-  if( recvNotifyHandler )
-    ( *recvNotifyHandler )( vn );
+  if( recvNotifyHandler ) {
+    bool keep = ( *recvNotifyHandler )( vn );
+    if ( !keep ) recvNotifyHandler = nullptr;
+  }
 }

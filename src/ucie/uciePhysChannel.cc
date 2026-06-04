@@ -119,7 +119,7 @@ bool UCIePhysChannel::spaceToSend( int ext_vn, int /*num_bits*/ ) {
   // slots are in-flight), returning false lets the Mordred port controller set
   // sent=false which gives returnCredit() a chance to fire and send
   // accumulated inBuf credits back to the upstream router.  This is the same
-  // behaviour the original (pre-fragmentation) uciePhysChannel used, and it
+  // behavior the original (pre-fragmentation) uciePhysChannel used, and it
   // is essential for correct flow-control when num_credits is small relative
   // to the number of in-flight flits.
   if( ext_vn < 0 || static_cast<uint32_t>( ext_vn ) >= num_vns_ )
@@ -252,7 +252,6 @@ void UCIePhysChannel::deliverData( UCIeFlitBase* flit, uint32_t sid ) {
 
   if( !head_event ) {
     out_.fatal( CALL_INFO, -1, "UCIePhysChannel: frag 0 carried a null event_payload\n" );
-    return;
   }
 
   out_.verbose(

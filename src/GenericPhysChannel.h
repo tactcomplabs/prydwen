@@ -71,7 +71,8 @@ public:
   )
 
   SST_ELI_DOCUMENT_PARAMS(
-    { "port_name", "Name of the SST::Link to configure (e.g. 'port0', 'port')", "port" }, { "verbose", "Output verbosity", "0" }
+    { "port_name", "Name of the SST::Link to configure (e.g. 'port0', 'port')", "port" },
+    { "verbose", "Output verbosity", "0" }
   )
 
   // Uses SHARE_PORTS — parent provides the physical link namespace
@@ -90,6 +91,9 @@ public:
   SST::Event* recv( int vn ) override;
 
   void        sendUntimedData( SST::Event* payload ) override;
+
+  // This must be polled to receive Events from the link; they are not stored
+  // in this component
   SST::Event* recvUntimedData() override;
 
   void init( unsigned int phase ) override;

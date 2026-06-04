@@ -99,7 +99,7 @@ public:
   // --- Fragmentation support ---
 
   // Tell the physical channel the logical network flit size (in bits).
-  // Called during setup() so implementations can compute the Mordred
+  // Called during setup() so implementations can compute the number of physical flits
   // m_count = ceil(packet_size_bits / network_flit_size_bits) on send.
   // Default: no-op (raw-link channels forward whole flits).
   virtual void setNetworkFlitSize( uint32_t /*bits*/ ) {}
