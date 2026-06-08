@@ -57,7 +57,11 @@ public:
   using HandlerBase = SSTHandlerBase<bool, int>;
 
   template<typename classT, auto funcT, typename dataT = void>
+#if defined(SST_MAJOR_VERSION) && SST_MAJOR_VERSION >= 16
+  using Handler2 = SSTHandler<bool, int, classT, dataT, funcT>;
+#else
   using Handler2 = SSTHandler2<bool, int, classT, dataT, funcT>;
+#endif
 
   // Factory type: given the deserialized HEAD flit event, the total Mordred
   // flit count (m_count >= 2), and the external VN, returns a vector of
