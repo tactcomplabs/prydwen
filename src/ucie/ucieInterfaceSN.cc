@@ -16,6 +16,7 @@ UCIeInterfaceSN::UCIeInterfaceSN( SST::ComponentId_t id, SST::Params& params, in
     send_queues_[sid].resize( stacks_[sid].num_vns );
     recv_queues_[sid].resize( stacks_[sid].num_vns );
   }
+  stat_flits_dropped_overflow_ = registerStatistic<uint64_t>( "flits_dropped_overflow" );
 }
 
 // ---------------------------------------------------------------------------
@@ -160,8 +161,6 @@ void UCIeInterfaceSN::deliverData( UCIeFlitBase* flit, uint32_t sid ) {
 
   stat_bytes_received_->addData( f->req ? ( f->req->size_in_bits + 7 ) / 8 : 0 );
 
-  recv_queues_[sid][uivn].push_back( f->req );
-
   // Return credits matching what the sender deducted: ceil(size_bytes / flit_payload_bytes).
   // Returning 1 per message regardless of size would slowly drain the credit pool when
   // messages span multiple UCIe payload slots, eventually leaving the sender permanently stuck.
@@ -169,22 +168,33 @@ void UCIeInterfaceSN::deliverData( UCIeFlitBase* flit, uint32_t sid ) {
   const uint32_t flit_cost = msg_bytes == 0
                              ? 1u
                              : static_cast<uint32_t>( ( msg_bytes + flit_payload_bytes_ - 1 ) / flit_payload_bytes_ );
-  f->req = nullptr;
-  stacks_[sid].credits_to_return[uivn] += flit_cost;
 
-  if( recv_queues_[sid][uivn].size() > stacks_[sid].num_credits ) {
-    out_.fatal(
+  // Drop the arriving message if the recv queue is at capacity (slow consumer).
+  // Credits are still returned so the sender's pipeline keeps flowing; the drop is counted.
+  if( recv_queues_[sid][uivn].size() >= stacks_[sid].num_credits ) {
+    out_.verbose(
       CALL_INFO,
-      -1,
-      "recv_queue overflow: stack=%" PRIu32 " inner_vn=%" PRIu32 " depth=%zu > num_credits=%" PRIu32 ". "
-      "The Protocol Layer is not consuming FLITs at link rate. "
-      "Increase num_credits (>= ceil(credit_RTT / ser_delay)) or slow the link.\n",
+      2,
+      0,
+      "recv_queue full: dropping flit on stack=%" PRIu32 " inner_vn=%" PRIu32
+      " (depth=%zu, capacity=%" PRIu32 "). Consumer clock too slow for link rate.\n",
       sid,
       uivn,
       recv_queues_[sid][uivn].size(),
       stacks_[sid].num_credits
     );
+    delete f->req;
+    f->req = nullptr;
+    dropped_flit_count_++;
+    stat_flits_dropped_overflow_->addData( 1 );
+    stacks_[sid].credits_to_return[uivn] += flit_cost;
+    returnCredits( sid, uivn );
+    return;
   }
+
+  recv_queues_[sid][uivn].push_back( f->req );
+  f->req = nullptr;
+  stacks_[sid].credits_to_return[uivn] += flit_cost;
 
   int ext_vn = toExtVn( sid, uivn );
   if( notify_receive_ ) {

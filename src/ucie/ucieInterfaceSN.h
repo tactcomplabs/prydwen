@@ -65,10 +65,13 @@ public:
     { "bytes_received", "Payload bytes received", "bytes", 1 },
     { "credit_stalls", "Times a VN send stalled waiting for credits", "count", 1 },
     { "nop_flits_sent", "NOP FLITs inserted to satisfy per-stack BW limits", "count", 1 },
+    { "flits_dropped_overflow", "Data FLITs dropped because the recv queue was full (slow consumer)", "count", 1 },
   )
 
   UCIeInterfaceSN( SST::ComponentId_t id, SST::Params& params, int num_vns );
   ~UCIeInterfaceSN() override = default;
+
+  uint64_t getDroppedFlitCount() const { return dropped_flit_count_; }
 
   // SST::Interfaces::SimpleNetwork
   bool     send( Request* req, int vn ) override;
@@ -84,6 +87,9 @@ private:
   std::vector<std::vector<std::deque<Request*>>> send_queues_;  // [sid][ivn]
   std::vector<std::vector<std::deque<Request*>>> recv_queues_;  // [sid][ivn]
   std::deque<Request*>                           untimed_recv_queue_;
+
+  SST::Statistics::Statistic<uint64_t>* stat_flits_dropped_overflow_ = nullptr;
+  uint64_t                              dropped_flit_count_          = 0;
 
   // UCIeAdapterBase hooks
   bool          hasPayload( uint32_t sid, uint32_t ivn ) const override;
