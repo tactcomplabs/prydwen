@@ -3,18 +3,33 @@
 
 namespace UCIe {
 
-// Test endpoint that drives traffic across all VNs of a UCIeMultiInterface.
+// Test endpoint that drives traffic across all VNs of a UCIeInterfaceSN.
 // Load ucieInterfaceSN as the "iface" SubComponent in your SST Python script.
 //
 // The endpoint round-robins sends across VNs 0..num_total_vns-1 so every
-// stack and inner VN gets exercised. The simulation ends once both sides have
-// sent and received all messages.
+// stack and inner VN gets exercised.  Sending and receiving run on independent
+// SST clocks (send_interval and recv_interval) so that either rate can be
+// swept without affecting the other.
 //
-// recv_interval (optional) runs the receive-drain clock independently from the
-// send clock.  When set slower than the link serialization delay, the adapter
-// recv queue fills and flits are dropped (counted by the flits_dropped_overflow
-// stat on the ucieInterfaceSN subcomponent).  Use expect_overflow_drops to
-// assert whether drops are expected so that ctest can validate the result.
+// ── Receive drain model ───────────────────────────────────────────────────────
+// recvClockTick() drains ALL messages queued in the adapter on every tick —
+// it loops over every VN until requestToReceive() returns false.  This mirrors
+// a fully-pipelined consumer: FLITs arrive back-to-back at link rate, the
+// recv queue (depth = credits_per_vn, default 32) absorbs bursts between ticks,
+// and the tick handler empties it in one shot.
+//
+// Consequence for recv_interval sizing:
+//   The queue fills at rate:  1 FLIT per ser_delay_ns
+//   Queue capacity:           credits_per_vn FLITs
+//   Maximum safe recv_interval = credits_per_vn × ser_delay_ns
+//
+// Setting recv_interval > credits_per_vn × ser_delay_ns causes the queue to
+// overflow; arriving FLITs are dropped and counted in the ucieInterfaceSN
+// flits_dropped_overflow statistic.  Use expect_overflow_drops to assert
+// whether drops are expected so that ctest can validate the result.
+//
+// Reference: docs/ucie_bw_reference.xlsx contains pre-computed min recv
+// intervals and clock rates for every Modules × Lanes × Speed combination.
 class UCIeTestEndpointSN : public SST::Component {
 public:
   SST_ELI_REGISTER_COMPONENT(
@@ -35,7 +50,11 @@ public:
     { "recv_interval",
       "Simulation time between receive-drain clock ticks. "
       "Defaults to send_interval when omitted. "
-      "Setting this slower than the link serialization delay causes recv-queue overflow drops.",
+      "Each tick drains ALL queued messages (drain-all model), so the binding constraint "
+      "is the queue depth, not the per-FLIT serialization time: "
+      "recv_interval must be < credits_per_vn * ser_delay_ns to avoid overflow drops. "
+      "ser_delay_ns = ceil(flit_wire_bytes * 8 / link_bw_gbps). "
+      "See docs/ucie_bw_reference.xlsx for pre-computed values.",
       "" },
     { "num_total_vns", "Total VN count across all stacks (must match UCIeMultiInterface)", "1" },
     { "expect_overflow_drops",

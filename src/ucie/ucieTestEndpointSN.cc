@@ -179,7 +179,16 @@ bool UCIeTestEndpointSN::clockTick( Cycle_t /*cycle*/ ) {
 }
 
 bool UCIeTestEndpointSN::recvClockTick( Cycle_t /*cycle*/ ) {
-  // Drain all received messages across every VN
+  // Drain-all model: empty the adapter recv queue on every tick regardless of depth.
+  //
+  // The UCIe link is fully pipelined — FLITs arrive back-to-back at link rate, one
+  // every ser_delay_ns.  The ucieInterfaceSN recv queue (depth = credits_per_vn,
+  // typically 32) absorbs bursts between ticks; this loop empties it in one shot.
+  //
+  // Safe recv_interval upper bound:  credits_per_vn * ser_delay_ns
+  // If recv_interval exceeds this, the queue fills and arriving FLITs are dropped
+  // (counted in the flits_dropped_overflow statistic on ucieInterfaceSN).
+  // See docs/ucie_bw_reference.xlsx for per-configuration thresholds.
   for( uint32_t vn = 0; vn < num_total_vns_; vn++ ) {
     while( iface_->requestToReceive( static_cast<int>( vn ) ) ) {
       auto* req = iface_->recv( static_cast<int>( vn ) );
