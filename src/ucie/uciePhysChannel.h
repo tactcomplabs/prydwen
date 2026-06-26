@@ -112,10 +112,17 @@ public:
     { "bytes_received", "FLIT payload slots used for received data", "bytes", 1 },
     { "credit_stalls", "Times a VN send stalled waiting for credits", "count", 1 },
     { "nop_flits_sent", "NOP FLITs inserted to satisfy per-stack BW limits", "count", 1 },
+    { "messages_dropped_overflow",
+      "Reassembled messages dropped because the recv queue was full (slow consumer). "
+      "Note: this counts logical messages (post-reassembly), not wire FLITs. "
+      "Credits are still returned on drop so the sender pipeline keeps flowing.",
+      "count", 1 },
   )
 
   UCIePhysChannel( SST::ComponentId_t id, SST::Params& params, int num_vns );
   ~UCIePhysChannel() override = default;
+
+  uint64_t getDroppedMessageCount() const { return dropped_message_count_; }
 
   // SST::Prydwen::PhysChannelAPI
   bool        send( const PhysChannelFlitDescriptor& desc, int ext_vn ) override;
@@ -138,6 +145,9 @@ private:
 
   // Per-VN reassembly state for incoming fragment streams
   std::vector<std::vector<ReassemblyState>> reassembly_;  // [sid][ivn]
+
+  SST::Statistics::Statistic<uint64_t>* stat_messages_dropped_overflow_ = nullptr;
+  uint64_t                              dropped_message_count_           = 0;
 
   // Fragmentation parameters (set during transportSetup via PhysChannelAPI hooks)
   uint32_t    network_flit_size_{ 0 };  // logical Mordred flit width in bits

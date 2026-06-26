@@ -17,6 +17,7 @@ UCIePhysChannel::UCIePhysChannel( SST::ComponentId_t id, SST::Params& params, in
     recv_queues_[sid].resize( stacks_[sid].num_vns );
     reassembly_[sid].resize( stacks_[sid].num_vns );
   }
+  stat_messages_dropped_overflow_ = registerStatistic<uint64_t>( "messages_dropped_overflow" );
 }
 
 // ---------------------------------------------------------------------------
@@ -268,17 +269,27 @@ void UCIePhysChannel::deliverData( UCIeFlitBase* flit, uint32_t sid ) {
     out_events.push_back( head_event );
   }
 
+  // Drop the entire reassembled message if the recv queue is at capacity.
+  // Credits were already returned per-fragment as each physical flit arrived, so the
+  // sender pipeline is unaffected.  All M out_events must be deleted together to avoid
+  // a leak, since the factory transferred ownership here.
+  const uint32_t capacity = stacks_[sid].num_credits * std::max( rs.m_count, 1u );
+  if( recv_queues_[sid][uivn].size() >= capacity ) {
+    out_.verbose(
+      CALL_INFO, 2, 0,
+      "recv_queue full: dropping reassembled message on stack=%" PRIu32 " ivn=%" PRIu32
+      " (depth=%zu, capacity=%" PRIu32 ", m_count=%" PRIu32 "). Consumer too slow for link rate.\n",
+      sid, uivn, recv_queues_[sid][uivn].size(), capacity, rs.m_count
+    );
+    for( auto* ev : out_events )
+      delete ev;
+    dropped_message_count_++;
+    stat_messages_dropped_overflow_->addData( 1 );
+    return;
+  }
+
   for( auto* ev : out_events )
     recv_queues_[sid][uivn].push_back( ev );
-
-  if( recv_queues_[sid][uivn].size() > stacks_[sid].num_credits * std::max( rs.m_count, 1u ) ) {
-    out_.fatal(
-      CALL_INFO, -1,
-      "recv_queue overflow: stack=%" PRIu32 " ivn=%" PRIu32 " depth=%zu > num_credits=%" PRIu32 ". "
-      "Increase num_credits or slow the link.\n",
-      sid, uivn, recv_queues_[sid][uivn].size(), stacks_[sid].num_credits
-    );
-  }
 
   // Fire the receive notification once after all events are in the queue.
   int ext_vn = toExtVn( sid, uivn );
