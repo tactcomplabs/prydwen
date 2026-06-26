@@ -145,7 +145,7 @@ protected:
   int  toExtVn( uint32_t sid, uint32_t ivn ) const;
 
   // Enqueue credit-return FLITs for (stack sid, inner VN ivn) on the
-  // reverse path, staggered by credit_ser_delay_ns_.
+  // reverse path, staggered by credit_ser_delay_ps_.
   void returnCredits( uint32_t sid, uint32_t ivn );
 
   // Top-level send dispatcher. Derived classes call this after pushing a
@@ -159,7 +159,7 @@ protected:
   SST::Output       out_;
   SST::Link*        link_;
   SST::UnitAlgebra  link_bw_;
-  SST::TimeConverter tc_ns_;
+  SST::TimeConverter tc_ps_;
 
   int64_t  endpoint_id_;
   int64_t  remote_id_;
@@ -175,10 +175,10 @@ protected:
   uint32_t lane_speed_gts_;
 
   // Serialization-pipeline timing
-  SST::SimTime_t ser_delay_ns_;
-  SST::SimTime_t credit_ser_delay_ns_;
-  SST::SimTime_t next_send_time_ns_;
-  SST::SimTime_t next_credit_send_time_ns_;
+  SST::SimTime_t ser_delay_ps_;
+  SST::SimTime_t credit_ser_delay_ps_;
+  SST::SimTime_t next_send_time_ps_;
+  SST::SimTime_t next_credit_send_time_ps_;
 
   // Flat VN mapping tables (indexed by external VN)
   std::vector<uint32_t>         ext_vn_to_stack_;
@@ -298,7 +298,7 @@ template<typename SSTBase>
 UCIeAdapterBase<SSTBase>::UCIeAdapterBase( SST::ComponentId_t id, SST::Params& params, int num_vns )
   : SSTBase( id ), out_( this->getName() + ": ", 5, 0, SST::Output::STDOUT ), remote_id_( -1 ),
     num_vns_( static_cast<uint32_t>( num_vns ) ), num_lanes_( 0 ), lane_speed_gts_( 0 ),
-    next_send_time_ns_( 0 ), next_credit_send_time_ns_( 0 ), round_robin_idx_( 0 ),
+    next_send_time_ps_( 0 ), next_credit_send_time_ps_( 0 ), round_robin_idx_( 0 ),
     last_sent_stack_( -1 ), remote_num_stacks_( 0 ), effective_num_stacks_( 0 ),
     link_init_received_( false ), link_agreed_( false ), initialized_( false ),
     notify_receive_( nullptr ), notify_send_( nullptr ) {
@@ -453,9 +453,11 @@ UCIeAdapterBase<SSTBase>::UCIeAdapterBase( SST::ComponentId_t id, SST::Params& p
 
   double bw_gbps       = num_modules_ * num_lanes_ * lane_speed_gts_;
   link_bw_             = SST::UnitAlgebra( std::to_string( static_cast<uint64_t>( bw_gbps ) ) + "GB/s" );
-  ser_delay_ns_        = static_cast<SST::SimTime_t>( std::ceil( flit_total_bytes_ * 8.0 / bw_gbps ) );
-  credit_ser_delay_ns_ = static_cast<SST::SimTime_t>( std::ceil( 8.0 * 8.0 / bw_gbps ) );
-  tc_ns_               = this->getTimeConverter( "1ns" );
+  // Compute serialization delays in picoseconds so high-BW links (> 1 Gbps/lane)
+  // retain sub-nanosecond precision. SST's default timebase is 1 ps.
+  ser_delay_ps_        = static_cast<SST::SimTime_t>( std::ceil( flit_total_bytes_ * 8.0 / bw_gbps * 1000.0 ) );
+  credit_ser_delay_ps_ = static_cast<SST::SimTime_t>( std::ceil( 8.0 * 8.0 / bw_gbps * 1000.0 ) );
+  tc_ps_               = this->getTimeConverter( "1ps" );
 
   auto latency   = params.find<std::string>( "link_latency", "2ns" );
   auto port_name = params.find<std::string>( "port_name", "ucie_link" );
@@ -481,7 +483,7 @@ UCIeAdapterBase<SSTBase>::UCIeAdapterBase( SST::ComponentId_t id, SST::Params& p
     0,
     "%s: id=%" PRId64 " stacks=%" PRIu32 " mode=%s total_vns=%" PRIu32
     " format=%" PRId32 "(%s) modules=%" PRIu32 " lanes=%" PRIu32
-    " speed=%" PRIu32 "GT/s bw=%s ser=%" PRIu64 "ns port=%s\n",
+    " speed=%" PRIu32 "GT/s bw=%s ser=%" PRIu64 "ps port=%s\n",
     this->getName().c_str(),
     endpoint_id_,
     num_stacks_,
@@ -493,7 +495,7 @@ UCIeAdapterBase<SSTBase>::UCIeAdapterBase( SST::ComponentId_t id, SST::Params& p
     num_lanes_,
     lane_speed_gts_,
     link_bw_.toStringBestSI().c_str(),
-    static_cast<uint64_t>( ser_delay_ns_ ),
+    static_cast<uint64_t>( ser_delay_ps_ ),
     port_name.c_str()
   );
   for( uint32_t sid = 0; sid < num_stacks_; sid++ ) {
@@ -890,10 +892,10 @@ bool UCIeAdapterBase<SSTBase>::tryFlitFromStack( uint32_t sid ) {
     st.last_vn_sent = ( ivn + 1 ) % st.num_vns;
 
     auto* wire_flit    = dequeueAndWrap( sid, ivn );
-    auto  now_ns       = this->getCurrentSimTimeNano();
-    auto  departure_ns = std::max( now_ns, next_send_time_ns_ );
-    link_->send( departure_ns - now_ns, tc_ns_, wire_flit );
-    next_send_time_ns_ = departure_ns + flits * ser_delay_ns_;
+    auto  now_ps       = this->getCurrentSimTime( tc_ps_ );
+    auto  departure_ps = std::max( now_ps, next_send_time_ps_ );
+    link_->send( departure_ps - now_ps, tc_ps_, wire_flit );
+    next_send_time_ps_ = departure_ps + flits * ser_delay_ps_;
 
     stat_flits_sent_->addData( flits );
     stat_bytes_sent_->addData( bytes );
@@ -924,11 +926,11 @@ bool UCIeAdapterBase<SSTBase>::hasWork( uint32_t sid ) const {
 
 template<typename SSTBase>
 void UCIeAdapterBase<SSTBase>::sendNop( uint32_t sid ) {
-  auto  now_ns       = this->getCurrentSimTimeNano();
-  auto  departure_ns = std::max( now_ns, next_send_time_ns_ );
+  auto  now_ps       = this->getCurrentSimTime( tc_ps_ );
+  auto  departure_ps = std::max( now_ps, next_send_time_ps_ );
   auto* f            = new UCIeNopFlit( static_cast<uint8_t>( sid ) );
-  link_->send( departure_ns - now_ns, tc_ns_, f );
-  next_send_time_ns_ = departure_ns + ser_delay_ns_;
+  link_->send( departure_ps - now_ps, tc_ps_, f );
+  next_send_time_ps_ = departure_ps + ser_delay_ps_;
   last_sent_stack_   = static_cast<int>( sid );
   stat_nop_flits_sent_->addData( 1 );
 }
@@ -1033,10 +1035,10 @@ void UCIeAdapterBase<SSTBase>::returnCredits( uint32_t sid, uint32_t ivn ) {
   );
   stacks_[sid].credits_to_return[ivn] = 0;
 
-  auto now_ns                         = this->getCurrentSimTimeNano();
-  auto departure_ns                   = std::max( now_ns, next_credit_send_time_ns_ );
-  link_->send( departure_ns - now_ns, tc_ns_, f );
-  next_credit_send_time_ns_ = departure_ns + credit_ser_delay_ns_;
+  auto now_ps                         = this->getCurrentSimTime( tc_ps_ );
+  auto departure_ps                   = std::max( now_ps, next_credit_send_time_ps_ );
+  link_->send( departure_ps - now_ps, tc_ps_, f );
+  next_credit_send_time_ps_ = departure_ps + credit_ser_delay_ps_;
 }
 
 }  // namespace SST::Prydwen::UCIe
