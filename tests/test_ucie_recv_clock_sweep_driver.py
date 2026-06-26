@@ -7,32 +7,33 @@ up with the link bandwidth.
 
 Usage (invoked by ctest via the CMakeLists.txt sweep loop):
   sst --add-lib-path=<BUILD>/src test_ucie_recv_clock_sweep_driver.py \\
-      -- <num_modules> <num_lanes> <lane_speed_gts> <recv_interval_ns> <expect_drops>
+      -- <num_modules> <num_lanes> <lane_speed_gts> <recv_interval_ps> <expect_drops>
 
 Arguments (positional, after '--'):
   num_modules       : 1, 2, or 4 bonded UCIe modules
   num_lanes         : 8, 16, 32, or 64 lanes per module
   lane_speed_gts    : GT/s (4|8|12|16|24|32|48|64)
-  recv_interval_ns  : Receiver drain clock period in nanoseconds (integer or float)
+  recv_interval_ps  : Receiver drain clock period in picoseconds (integer)
   expect_drops      : 0 = assert no drops (SWEEP_FAIL if any occur)
                       1 = assert drops occur (SWEEP_FAIL if none; SWEEP_PASS if drops seen)
 
 Physical model:
   BW [Gbps]        = num_modules * num_lanes * lane_speed_gts
-  ser_delay [ns]   = ceil(flit_bytes * 8 / BW)  -- format 5: flit_bytes=256
-  Receiver keeps up when recv_interval_ns <= ser_delay_ns.
+  ser_delay [ps]   = ceil(flit_bytes * 8 / BW * 1000)  -- format 5: flit_bytes=256
+  Receiver keeps up when recv_interval_ps <= credits_per_vn * ser_delay_ps.
 
 Topology:
   [sender_ep] --sender_iface.ucie_link--<latency>--receiver_iface.ucie_link-- [receiver_ep]
 
-  sender_ep  : primary=1, num_messages=200, send_interval=1ns, recv_interval=1ns
-  receiver_ep: primary=0, num_messages=200, send_interval=1ns, recv_interval=<swept>
+  sender_ep  : primary=1, num_messages=200, send_interval=min(ser_delay_ps,1ns), recv_interval=same
+  receiver_ep: primary=0, num_messages=200, send_interval=min(ser_delay_ps,1ns), recv_interval=<swept>
                (non-primary — simulation ends when sender_ep finishes)
 
 Because receiver_ep is non-primary, the simulation ends once sender_ep has sent and
 received all 200 of its messages.  During that window the sender saturates the link;
-if recv_interval_ns > ser_delay_ns the receiver's queue fills and flits are dropped.
-receiver_ep.finish() validates the drop expectation and prints SWEEP_PASS / SWEEP_FAIL.
+if recv_interval_ps > credits_per_vn * ser_delay_ps the receiver's queue fills and
+flits are dropped. receiver_ep.finish() validates the drop expectation and prints
+SWEEP_PASS / SWEEP_FAIL.
 """
 
 import math
@@ -53,7 +54,7 @@ if len( sys.argv ) < 6:
 NUM_MODULES      = int( sys.argv[1] )
 NUM_LANES        = int( sys.argv[2] )
 LANE_SPEED_GTS   = int( sys.argv[3] )
-RECV_INTERVAL_NS = float( sys.argv[4] )
+RECV_INTERVAL_PS = int( sys.argv[4] )
 EXPECT_DROPS     = int( sys.argv[5] )   # 0 or 1
 
 # ---------------------------------------------------------------------------
@@ -64,22 +65,25 @@ FLIT_TOTAL_BYTES = 256
 CREDITS_PER_VN   = 32
 
 BW_GBPS          = NUM_MODULES * NUM_LANES * LANE_SPEED_GTS   # Gbps = bits/ns
-SER_DELAY_NS     = math.ceil( FLIT_TOTAL_BYTES * 8.0 / BW_GBPS )
+SER_DELAY_PS     = math.ceil( FLIT_TOTAL_BYTES * 8.0 / BW_GBPS * 1000.0 )
 UCIE_LATENCY     = "2ns"
 
-# Sender saturates the link: send once per tick, credits provide backpressure.
-# A 1ns send tick is faster than any serialization delay, so the credit pool
-# is the effective throttle.
-SEND_INTERVAL    = "1ns"
-RECV_INTERVAL    = f"{RECV_INTERVAL_NS}ns"
+# Sender must saturate the link for the overflow test to be meaningful.
+# The endpoint sends one message per clock tick; if send_interval > ser_delay_ps
+# the link is underutilised and the receiver queue never fills.
+# For slow links (ser_delay_ps > 1000ps), use 1ns — credit backpressure
+# throttles the sender to link rate anyway, so the link is still saturated.
+SEND_INTERVAL_PS = min( SER_DELAY_PS, 1000 )
+SEND_INTERVAL    = f"{SEND_INTERVAL_PS}ps"
+RECV_INTERVAL    = f"{RECV_INTERVAL_PS}ps"
 
 NUM_MESSAGES     = 200    # enough to fill the 32-credit recv queue several times over
 MSG_SIZE         = 240    # bytes — fits in a single Format-5 payload slot (240B)
 
 print(
     f"[sweep] modules={NUM_MODULES} lanes={NUM_LANES} speed={LANE_SPEED_GTS}GT/s "
-    f"bw={BW_GBPS}Gbps ser_delay={SER_DELAY_NS}ns "
-    f"recv_interval={RECV_INTERVAL_NS}ns expect_drops={EXPECT_DROPS}"
+    f"bw={BW_GBPS}Gbps ser_delay={SER_DELAY_PS}ps send_interval={SEND_INTERVAL_PS}ps "
+    f"recv_interval={RECV_INTERVAL_PS}ps expect_drops={EXPECT_DROPS}"
 )
 
 # ---------------------------------------------------------------------------
@@ -93,7 +97,7 @@ sender_ep.addParams( {
     "num_messages":          NUM_MESSAGES,
     "msg_size":              MSG_SIZE,
     "send_interval":         SEND_INTERVAL,
-    "recv_interval":         SEND_INTERVAL,   # fast: sender drains quickly
+    "recv_interval":         SEND_INTERVAL,   # match send rate: sender drains at link rate
     "primary":               1,
     "expect_overflow_drops": 2,               # no assertion on sender side
     "verbose":               1,
@@ -159,6 +163,6 @@ link.connect(
 sst.setStatisticLoadLevel( 7 )
 sst.setStatisticOutput(
     "sst.statOutputCSV",
-    { "filepath": f"stats.sweep_m{NUM_MODULES}_l{NUM_LANES}_s{LANE_SPEED_GTS}_r{RECV_INTERVAL_NS}.csv" },
+    { "filepath": f"stats.sweep_m{NUM_MODULES}_l{NUM_LANES}_s{LANE_SPEED_GTS}_r{RECV_INTERVAL_PS}ps.csv" },
 )
 sst.enableAllStatisticsForComponentType( "prydwen.ucieInterfaceSN" )
