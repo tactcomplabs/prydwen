@@ -20,6 +20,10 @@ UCIe-specific components follow the naming convention `prydwen.ucie<Thing>`:
 | `prydwen.ucieInterfaceSN`  | UCIe `SimpleNetwork` subcomponent for multi-endpoint topologies |
 | `prydwen.ucieTestEndpointSN`   | Test endpoint component for `ucieInterfaceSN`              |
 
+### Note
+The UCIe timings have not been validated against another tool/test suite/approach; that is 
+extremely high on the TODO list.
+
 ---
 
 ## Requirements
