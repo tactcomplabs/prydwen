@@ -218,6 +218,7 @@ private:
   bool tryFlitFromStack( uint32_t sid );
   bool hasWork( uint32_t sid ) const;
   void sendNop( uint32_t sid );
+  bool trySendOnce();
   void handleIncoming( SST::Event* ev );
   void checkInitComplete();
 };
@@ -935,11 +936,18 @@ void UCIeAdapterBase<SSTBase>::sendNop( uint32_t sid ) {
   stat_nop_flits_sent_->addData( 1 );
 }
 
+// trySendOnce() dispatches at most one wire slot's worth of work (either one
+// data/credit flit via tryFlitFromStack(), or one mandatory NOP when a
+// BW-limited stack must yield its slot) — this is exactly the logic that used
+// to live directly in trySend(). trySend() now drains repeatedly so that a
+// single send() call which enqueues P physical fragments (e.g. from a
+// coalesced multi-flit packet) pushes all P onto the wire back-to-back at
+// ser_delay_ps_ spacing, instead of dispatching only the first fragment and
+// waiting for a credit round-trip to unblock each subsequent one.
 template<typename SSTBase>
-void UCIeAdapterBase<SSTBase>::trySend() {
+bool UCIeAdapterBase<SSTBase>::trySendOnce() {
   if( num_stacks_ == 1 ) {
-    tryFlitFromStack( 0 );
-    return;
+    return tryFlitFromStack( 0 );
   }
 
   bool last_was_limited = ( last_sent_stack_ >= 0 ) && stacks_[static_cast<uint32_t>( last_sent_stack_ )].effective_bw_limit;
@@ -949,19 +957,27 @@ void UCIeAdapterBase<SSTBase>::trySend() {
     auto     other    = static_cast<uint32_t>( last_sent_stack_ );
 
     if( tryFlitFromStack( required ) )
-      return;
+      return true;
 
     if( hasWork( other ) ) {
       sendNop( required );
       tryFlitFromStack( other );
+      return true;  // a NOP occupied this wire slot regardless of whether `other` also had work
     }
-  } else {
-    for( uint32_t si = 0; si < num_stacks_; si++ ) {
-      uint32_t sid = ( round_robin_idx_ + si ) % num_stacks_;
-      if( tryFlitFromStack( sid ) )
-        return;
-    }
+    return false;
   }
+
+  for( uint32_t si = 0; si < num_stacks_; si++ ) {
+    uint32_t sid = ( round_robin_idx_ + si ) % num_stacks_;
+    if( tryFlitFromStack( sid ) )
+      return true;
+  }
+  return false;
+}
+
+template<typename SSTBase>
+void UCIeAdapterBase<SSTBase>::trySend() {
+  while( trySendOnce() ) {}
 }
 
 // ---------------------------------------------------------------------------
