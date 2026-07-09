@@ -50,6 +50,25 @@ struct ReassemblyState {
 // each slot's credit to return before it can dispatch the next fragment,
 // reducing effective throughput.
 //
+// Credit scope
+// ------------
+// This credit accounting is deliberately local to this adapter's own
+// receive-slot occupancy, not to anything above it. A credit is returned
+// the instant a physical fragment lands (see deliverData()), independent of
+// whether the upper layer (the recv_queues_ consumer, e.g. a NoC router's
+// input pipeline) has actually finished processing the reassembled message
+// yet. This is not a simulation shortcut — it is how UCIe's own credit
+// protocol is scoped in practice: the link/adapter layer only ever accounts
+// for its own local buffer, and has no mechanism to express "my downstream
+// consumer is still busy with what you last sent." Any transport riding on
+// top of PhysChannelAPI that has its own bounded resource further
+// downstream (e.g. a router's input-processing pipeline) needs its own,
+// separate credit/flow-control loop to protect that resource — this
+// adapter's credits cannot do it on their behalf. See mordred's
+// RtrPortControlPC::pendingFlits_ for a concrete case where exactly this
+// gap mattered (a too-small downstream credit budget deadlocked a torus
+// even though this adapter's own credits were never exhausted).
+//
 // Port naming:
 //   Set the port_name parameter to the parent component's declared port name
 //   when loading this as a subcomponent (e.g. inside mordred.mordredNicPC).

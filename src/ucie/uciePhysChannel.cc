@@ -204,7 +204,9 @@ void UCIePhysChannel::deliverData( UCIeFlitBase* flit, uint32_t sid ) {
   stat_bytes_received_->addData( flit_payload_bytes_ );
 
   // Acknowledge receipt of this physical fragment immediately so the sender
-  // can reuse the credit slot.
+  // can reuse the credit slot. This is local-buffer-occupancy accounting
+  // only, by design — see the class doc's "Credit scope" section for why
+  // this must not (and does not) wait on upper-layer processing.
   stacks_[sid].credits_to_return[uivn]++;
   returnCredits( sid, uivn );
 
