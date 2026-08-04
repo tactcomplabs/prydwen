@@ -18,6 +18,14 @@
 
 namespace SST::Prydwen {
 
+// -- Verbosity Constants
+#define PRYDWEN_VERBOSE_NONE  0
+#define PRYDWEN_VERBOSE_MIN   1
+#define PRYDWEN_VERBOSE_LOW   2
+#define PRYDWEN_VERBOSE_MED   5
+#define PRYDWEN_VERBOSE_HIGH  8
+#define PRYDWEN_VERBOSE_ALL   10
+
 /**
  * Descriptor passed to PhysChannelAPI::send().
  *

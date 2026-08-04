@@ -95,7 +95,9 @@ bool UCIeInterfaceSN::spaceToSend( int ext_vn, int num_bits ) {
 }
 
 void UCIeInterfaceSN::sendUntimedData( Request* req ) {
-  out_.verbose( CALL_INFO, 7, 0, "sendUntimedData: dest=%" PRId64 " size_bits=%zu\n", req->dest, req->size_in_bits );
+  out_.verbose( CALL_INFO, PRYDWEN_VERBOSE_HIGH, 0,
+                "sendUntimedData: dest=%" PRId64 " size_bits=%zu\n",
+                req->dest, req->size_in_bits );
   out_.flush();
   if( req->dest == endpoint_id_ ) {
     untimed_recv_queue_.push_back( req );
@@ -113,7 +115,7 @@ Request* UCIeInterfaceSN::recvUntimedData() {
   untimed_recv_queue_.pop_front();
   out_.verbose(
     CALL_INFO,
-    7,
+    PRYDWEN_VERBOSE_HIGH,
     0,
     "recvUntimedData: src=%" PRId64 " dest=%" PRId64 " size_bits=%zu; queue_remaining=%zu\n",
     req->src,
@@ -174,7 +176,7 @@ void UCIeInterfaceSN::deliverData( UCIeFlitBase* flit, uint32_t sid ) {
   if( recv_queues_[sid][uivn].size() >= stacks_[sid].num_credits ) {
     out_.verbose(
       CALL_INFO,
-      2,
+      PRYDWEN_VERBOSE_LOW,
       0,
       "recv_queue full: dropping flit on stack=%" PRIu32 " inner_vn=%" PRIu32
       " (depth=%zu, capacity=%" PRIu32 "). Consumer clock too slow for link rate.\n",
@@ -209,7 +211,7 @@ void UCIeInterfaceSN::deliverUntimedData( UCIeFlitBase* flit ) {
   auto* f = static_cast<UCIeDataFlit*>( flit );
   out_.verbose(
     CALL_INFO,
-    7,
+    PRYDWEN_VERBOSE_HIGH,
     0,
     "untimed DATA FLIT: src=%" PRId64 " dest=%" PRId64 " size_bits=%zu; untimed_queue now %zu\n",
     f->req ? f->req->src : -1,
