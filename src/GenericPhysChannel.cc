@@ -19,7 +19,7 @@ using namespace SST::Prydwen;
 
 GenericPhysChannel::GenericPhysChannel( ComponentId_t id, Params& params, int num_vns )
   : PhysChannelAPI( id, params, num_vns ), numVns( num_vns ) {
-  const auto verbosity = params.find<uint32_t>( "verbose", 0 );
+  const auto verbosity = params.find<uint32_t>( "verbose", PRYDWEN_VERBOSE_NONE );
   output               = new Output( "GenericPhysChannel[[" + getName() + "]:@p:@t]: ", verbosity, 0, Output::STDOUT );
 
   portName             = params.find<std::string>( "port_name", "port" );
@@ -33,7 +33,8 @@ GenericPhysChannel::GenericPhysChannel( ComponentId_t id, Params& params, int nu
   // Placeholder BW — actual wire speed is determined by the SST::Link timing
   linkBW = UnitAlgebra( "1b" );
 
-  output->verbose( CALL_INFO, 1, 0, "Constructed; port='%s', num_vns=%d\n", portName.c_str(), numVns );
+  output->verbose( CALL_INFO, PRYDWEN_VERBOSE_MIN, 0,
+                   "Constructed; port='%s', num_vns=%d\n", portName.c_str(), numVns );
 }
 
 // ---- Lifecycle ----

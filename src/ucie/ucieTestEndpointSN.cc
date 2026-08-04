@@ -11,7 +11,7 @@ UCIeTestEndpointSN::UCIeTestEndpointSN( ComponentId_t id, Params& params )
   , next_send_vn_( 0 )
   , send_done_( false )
   , recv_done_( false ) {
-  uint32_t verbose = params.find<uint32_t>( "verbose", 5 );
+  uint32_t verbose = params.find<uint32_t>( "verbose", PRYDWEN_VERBOSE_MED );
   out_             = SST::Output( getName() + ": ", verbose, 0, Output::STDOUT );
 
   my_id_                = params.find<int64_t>( "id", 0 );
@@ -52,7 +52,7 @@ UCIeTestEndpointSN::UCIeTestEndpointSN( ComponentId_t id, Params& params )
 
   out_.verbose(
     CALL_INFO,
-    1,
+    PRYDWEN_VERBOSE_MIN,
     0,
     "UCIeTestEndpointSN: id=%" PRId64 " remote=%" PRId64 " total_vns=%" PRIu32 " msgs/vn=%" PRIu32 " size=%" PRIu32
     "B send_interval=%s recv_interval=%s\n",
@@ -67,19 +67,19 @@ UCIeTestEndpointSN::UCIeTestEndpointSN( ComponentId_t id, Params& params )
 }
 
 void UCIeTestEndpointSN::init( unsigned int phase ) {
-  out_.verbose( CALL_INFO, 7, 0, "init phase=%u network_initialized=%s\n", phase, iface_->isNetworkInitialized() ? "yes" : "no" );
+  out_.verbose( CALL_INFO, PRYDWEN_VERBOSE_HIGH, 0, "init phase=%u network_initialized=%s\n", phase, iface_->isNetworkInitialized() ? "yes" : "no" );
   iface_->init( phase );
   out_.verbose(
-    CALL_INFO, 7, 0, "init phase=%u done; network_initialized=%s\n", phase, iface_->isNetworkInitialized() ? "yes" : "no"
+    CALL_INFO, PRYDWEN_VERBOSE_HIGH, 0, "init phase=%u done; network_initialized=%s\n", phase, iface_->isNetworkInitialized() ? "yes" : "no"
   );
   out_.flush();
 }
 
 void UCIeTestEndpointSN::setup() {
-  out_.verbose( CALL_INFO, 7, 0, "setup()\n" );
+  out_.verbose( CALL_INFO, PRYDWEN_VERBOSE_HIGH, 0, "setup()\n" );
   out_.flush();
   iface_->setup();
-  out_.verbose( CALL_INFO, 7, 0, "setup() done\n" );
+  out_.verbose( CALL_INFO, PRYDWEN_VERBOSE_HIGH, 0, "setup() done\n" );
   out_.flush();
 }
 
@@ -90,7 +90,7 @@ void UCIeTestEndpointSN::finish() {
     total_sent += msgs_sent_[vn];
     total_recv += msgs_received_[vn];
     out_.verbose(
-      CALL_INFO, 1, 0, "  vn=%" PRIu32 ": sent=%" PRIu32 " received=%" PRIu32 "\n", vn, msgs_sent_[vn], msgs_received_[vn]
+      CALL_INFO, PRYDWEN_VERBOSE_MIN, 0, "  vn=%" PRIu32 ": sent=%" PRIu32 " received=%" PRIu32 "\n", vn, msgs_sent_[vn], msgs_received_[vn]
     );
   }
   out_.output(
@@ -145,7 +145,7 @@ bool UCIeTestEndpointSN::clockTick( Cycle_t /*cycle*/ ) {
       if( iface_->send( req, static_cast<int>( vn ) ) ) {
         out_.verbose(
           CALL_INFO,
-          2,
+          PRYDWEN_VERBOSE_LOW,
           0,
           "Sent msg %" PRIu32 " on vn=%" PRIu32 " to %" PRId64 " (%" PRIu32 "B)\n",
           msgs_sent_[vn] + 1,
@@ -155,7 +155,7 @@ bool UCIeTestEndpointSN::clockTick( Cycle_t /*cycle*/ ) {
         );
         msgs_sent_[vn]++;
       } else {
-        out_.verbose( CALL_INFO, 7, 0, "send() returned false on vn=%" PRIu32 " (credit stall or queue full)\n", vn );
+        out_.verbose( CALL_INFO, PRYDWEN_VERBOSE_HIGH, 0, "send() returned false on vn=%" PRIu32 " (credit stall or queue full)\n", vn );
         delete req;
       }
       break;  // one send per clock tick
@@ -194,7 +194,7 @@ bool UCIeTestEndpointSN::recvClockTick( Cycle_t /*cycle*/ ) {
       auto* req = iface_->recv( static_cast<int>( vn ) );
       if( req ) {
         out_.verbose(
-          CALL_INFO, 2, 0, "Received on vn=%" PRIu32 ": src=%" PRId64 " size=%zu b\n", vn, req->src, req->size_in_bits
+          CALL_INFO, PRYDWEN_VERBOSE_LOW, 0, "Received on vn=%" PRIu32 ": src=%" PRId64 " size=%zu b\n", vn, req->src, req->size_in_bits
         );
         msgs_received_[vn]++;
         delete req;
@@ -225,11 +225,11 @@ void UCIeTestEndpointSN::checkDone() {
 }
 
 bool UCIeTestEndpointSN::onReceive( int vn ) {
-  out_.verbose( CALL_INFO, 7, 0, "onReceive callback vn=%d\n", vn );
+  out_.verbose( CALL_INFO, PRYDWEN_VERBOSE_HIGH, 0, "onReceive callback vn=%d\n", vn );
   return true;  // drain happens on next recv clock tick
 }
 
 bool UCIeTestEndpointSN::onSendReady( int vn ) {
-  out_.verbose( CALL_INFO, 7, 0, "onSendReady callback vn=%d\n", vn );
+  out_.verbose( CALL_INFO, PRYDWEN_VERBOSE_HIGH, 0, "onSendReady callback vn=%d\n", vn );
   return true;
 }

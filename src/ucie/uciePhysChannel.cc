@@ -67,7 +67,7 @@ bool UCIePhysChannel::send( const PhysChannelFlitDescriptor& desc, int ext_vn ) 
   }
 
   out_.verbose(
-    CALL_INFO, 7, 0,
+    CALL_INFO, PRYDWEN_VERBOSE_HIGH, 0,
     "send: ext_vn=%d data_bytes=%" PRIu32 " p_count=%" PRIu32 " m_count=%" PRIu32 "\n",
     ext_vn, data_bytes, p_count, m_count
   );
@@ -132,7 +132,7 @@ bool UCIePhysChannel::spaceToSend( int ext_vn, int /*num_bits*/ ) {
 }
 
 void UCIePhysChannel::sendUntimedData( SST::Event* payload ) {
-  out_.verbose( CALL_INFO, 7, 0, "sendUntimedData\n" );
+  out_.verbose( CALL_INFO, PRYDWEN_VERBOSE_HIGH, 0, "sendUntimedData\n" );
   out_.flush();
   auto* f    = new UCIePhysDataFlit( 0, 0 );
   f->payload = payload;
@@ -144,7 +144,7 @@ SST::Event* UCIePhysChannel::recvUntimedData() {
     return nullptr;
   auto* ev = untimed_recv_queue_.front();
   untimed_recv_queue_.pop_front();
-  out_.verbose( CALL_INFO, 7, 0, "recvUntimedData: queue_remaining=%zu\n", untimed_recv_queue_.size() );
+  out_.verbose( CALL_INFO, PRYDWEN_VERBOSE_HIGH, 0, "recvUntimedData: queue_remaining=%zu\n", untimed_recv_queue_.size() );
   out_.flush();
   return ev;
 }
@@ -258,7 +258,7 @@ void UCIePhysChannel::deliverData( UCIeFlitBase* flit, uint32_t sid ) {
   }
 
   out_.verbose(
-    CALL_INFO, 7, 0,
+    CALL_INFO, PRYDWEN_VERBOSE_HIGH, 0,
     "deliverData: reassembled msg_id=%" PRIu32 " m_count=%" PRIu32 " stack=%" PRIu32 " ivn=%" PRIu32 "\n",
     rs.msg_id, rs.m_count, sid, uivn
   );
@@ -278,7 +278,7 @@ void UCIePhysChannel::deliverData( UCIeFlitBase* flit, uint32_t sid ) {
   const uint32_t capacity = stacks_[sid].num_credits * std::max( rs.m_count, 1u );
   if( recv_queues_[sid][uivn].size() >= capacity ) {
     out_.verbose(
-      CALL_INFO, 2, 0,
+      CALL_INFO, PRYDWEN_VERBOSE_LOW, 0,
       "recv_queue full: dropping reassembled message on stack=%" PRIu32 " ivn=%" PRIu32
       " (depth=%zu, capacity=%" PRIu32 ", m_count=%" PRIu32 "). Consumer too slow for link rate.\n",
       sid, uivn, recv_queues_[sid][uivn].size(), capacity, rs.m_count
@@ -306,7 +306,7 @@ void UCIePhysChannel::deliverUntimedData( UCIeFlitBase* flit ) {
   auto* f = dynamic_cast<UCIePhysDataFlit*>( flit );
   if( f && f->payload ) {
     out_.verbose(
-      CALL_INFO, 7, 0, "untimed PhysData FLIT received; untimed_queue now %zu\n",
+      CALL_INFO, PRYDWEN_VERBOSE_HIGH, 0, "untimed PhysData FLIT received; untimed_queue now %zu\n",
       untimed_recv_queue_.size() + 1
     );
     untimed_recv_queue_.push_back( f->payload );
