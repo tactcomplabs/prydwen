@@ -480,7 +480,7 @@ UCIeAdapterBase<SSTBase>::UCIeAdapterBase( SST::ComponentId_t id, SST::Params& p
 
   out_.verbose(
     CALL_INFO,
-    1,
+    PRYDWEN_VERBOSE_MIN,
     0,
     "%s: id=%" PRId64 " stacks=%" PRIu32 " mode=%s total_vns=%" PRIu32
     " format=%" PRId32 "(%s) modules=%" PRIu32 " lanes=%" PRIu32
@@ -502,7 +502,7 @@ UCIeAdapterBase<SSTBase>::UCIeAdapterBase( SST::ComponentId_t id, SST::Params& p
   for( uint32_t sid = 0; sid < num_stacks_; sid++ ) {
     out_.verbose(
       CALL_INFO,
-      1,
+      PRYDWEN_VERBOSE_MIN,
       0,
       "  stack[%" PRIu32 "]: num_vns=%" PRIu32 " credits/vn=%" PRIu32 " local_bw_limit=%" PRId32 "\n",
       sid,
@@ -521,7 +521,7 @@ template<typename SSTBase>
 void UCIeAdapterBase<SSTBase>::init( unsigned int phase ) {
   out_.verbose(
     CALL_INFO,
-    7,
+    PRYDWEN_VERBOSE_HIGH,
     0,
     "init phase=%u initialized=%s link_init_rx=%s link_agreed=%s\n",
     phase,
@@ -593,7 +593,7 @@ void UCIeAdapterBase<SSTBase>::init( unsigned int phase ) {
         stacks_[sid].enabled = false;
         out_.verbose(
           CALL_INFO,
-          1,
+          PRYDWEN_VERBOSE_MIN,
           0,
           "stack %" PRIu32 " disabled (local=%" PRIu32 " remote=%" PRIu32 " effective=%" PRIu32 ")\n",
           sid,
@@ -606,7 +606,7 @@ void UCIeAdapterBase<SSTBase>::init( unsigned int phase ) {
       link_init_received_ = true;
       out_.verbose(
         CALL_INFO,
-        1,
+        PRYDWEN_VERBOSE_MIN,
         0,
         "UCIe link-level INIT received: remote_id=%" PRId64 " remote_stacks=%" PRIu32
         " effective_stacks=%" PRIu32 "\n",
@@ -641,7 +641,7 @@ void UCIeAdapterBase<SSTBase>::init( unsigned int phase ) {
         stacks_[sid].remote_init_received = true;
         out_.verbose(
           CALL_INFO,
-          1,
+          PRYDWEN_VERBOSE_MIN,
           0,
           "UCIe stack INIT received: stack=%" PRIu32 " remote_vns=%" PRIu32
           " credits/vn=%" PRIu32 " effective_bw_limit=%" PRId32 "\n",
@@ -673,7 +673,7 @@ void UCIeAdapterBase<SSTBase>::init( unsigned int phase ) {
       }
       link_agreed_ = true;
       out_.verbose(
-        CALL_INFO, 1, 0, "UCIe link-level AGREE received: effective_num_stacks=%" PRIu32 "\n", effective_num_stacks_
+        CALL_INFO, PRYDWEN_VERBOSE_MIN, 0, "UCIe link-level AGREE received: effective_num_stacks=%" PRIu32 "\n", effective_num_stacks_
       );
       checkInitComplete();
       break;
@@ -705,7 +705,7 @@ void UCIeAdapterBase<SSTBase>::init( unsigned int phase ) {
         stacks_[sid].agree_received = true;
         out_.verbose(
           CALL_INFO,
-          1,
+          PRYDWEN_VERBOSE_MIN,
           0,
           "UCIe stack AGREE received: stack=%" PRIu32 " effective_bw_limit=%" PRId32
           " effective_num_vns=%" PRIu32 "\n",
@@ -733,7 +733,7 @@ void UCIeAdapterBase<SSTBase>::init( unsigned int phase ) {
   if( phase == 0 ) {
     out_.verbose(
       CALL_INFO,
-      7,
+      PRYDWEN_VERBOSE_HIGH,
       0,
       "init phase 0: sending link-level INIT "
       "(stacks=%" PRIu32 " format=%d lanes=%" PRIu32 " speed=%" PRIu32 " modules=%" PRIu32 ")\n",
@@ -750,7 +750,7 @@ void UCIeAdapterBase<SSTBase>::init( unsigned int phase ) {
     for( uint32_t sid = 0; sid < num_stacks_; sid++ ) {
       out_.verbose(
         CALL_INFO,
-        7,
+        PRYDWEN_VERBOSE_HIGH,
         0,
         "init phase 0: sending stack %" PRIu32 " INIT "
         "(vns=%" PRIu32 " credits=%" PRIu32 " bw_limit=%d)\n",
@@ -769,7 +769,7 @@ void UCIeAdapterBase<SSTBase>::init( unsigned int phase ) {
   if( phase == 1 ) {
     out_.verbose(
       CALL_INFO,
-      7,
+      PRYDWEN_VERBOSE_HIGH,
       0,
       "init phase 1: link_init_received=%s; %s AGREE FLITs\n",
       link_init_received_ ? "yes" : "no",
@@ -807,7 +807,7 @@ void UCIeAdapterBase<SSTBase>::checkInitComplete() {
   }
   if( !initialized_ ) {
     initialized_ = true;
-    out_.verbose( CALL_INFO, 1, 0, "UCIe link fully initialized: effective_stacks=%" PRIu32 "\n", effective_num_stacks_ );
+    out_.verbose( CALL_INFO, PRYDWEN_VERBOSE_MIN, 0, "UCIe link fully initialized: effective_stacks=%" PRIu32 "\n", effective_num_stacks_ );
     out_.flush();
   }
 }
@@ -818,7 +818,7 @@ void UCIeAdapterBase<SSTBase>::checkInitComplete() {
 
 template<typename SSTBase>
 void UCIeAdapterBase<SSTBase>::complete( unsigned int phase ) {
-  out_.verbose( CALL_INFO, 7, 0, "complete phase=%u\n", phase );
+  out_.verbose( CALL_INFO, PRYDWEN_VERBOSE_HIGH, 0, "complete phase=%u\n", phase );
   SST::Event* ev;
   while( ( ev = link_->recvUntimedData() ) != nullptr ) {
     auto* base = dynamic_cast<UCIeFlitBase*>( ev );
@@ -831,7 +831,7 @@ void UCIeAdapterBase<SSTBase>::complete( unsigned int phase ) {
 
 template<typename SSTBase>
 void UCIeAdapterBase<SSTBase>::setup() {
-  out_.verbose( CALL_INFO, 7, 0, "setup(): initialized=%s\n", initialized_ ? "yes" : "no" );
+  out_.verbose( CALL_INFO, PRYDWEN_VERBOSE_HIGH, 0, "setup(): initialized=%s\n", initialized_ ? "yes" : "no" );
   out_.flush();
   if( !initialized_ ) {
     out_.fatal(
@@ -851,7 +851,7 @@ template<typename SSTBase>
 void UCIeAdapterBase<SSTBase>::finish() {
   out_.verbose(
     CALL_INFO,
-    1,
+    PRYDWEN_VERBOSE_MIN,
     0,
     "%s finish: flits_sent=%" PRIu64 " flits_received=%" PRIu64
     " bytes_sent=%" PRIu64 " bytes_received=%" PRIu64 "\n",
